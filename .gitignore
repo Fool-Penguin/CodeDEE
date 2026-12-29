@@ -5,3 +5,4 @@ repos.csv
 .venv/
 .pytest_cache/
 *.pyc
+data/chroma_db/
