@@ -6,3 +6,5 @@ repos.csv
 .pytest_cache/
 *.pyc
 data/chroma_db/
+vscode-extension/node_modules/
+vscode-extension/out/
