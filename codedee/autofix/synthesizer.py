@@ -47,6 +47,8 @@ def build_security_patch_prompt(
     finding: Finding,
     card: KnowledgeCard | dict[str, object] | None = None,
     previous_feedback: str | None = None,
+    strategy_hint: str | None = None,
+    existing_variants: list[str] | None = None,
 ) -> tuple[str, str]:
     """Build `(system_prompt, user_prompt)` for security patch synthesis."""
     card_dict = card.to_dict() if isinstance(card, KnowledgeCard) else (card or {})
@@ -57,6 +59,9 @@ def build_security_patch_prompt(
         f"- Language  : {finding.language}\n"
         f"- Issue     : {finding.message}"
     ]
+
+    if strategy_hint:
+        sections.append(f"### Required Patch Strategy:\n{strategy_hint}")
 
     if card_dict:
         san = card_dict.get("sanitizer_pattern") or ""
@@ -72,6 +77,12 @@ def build_security_patch_prompt(
         f"```{finding.language}\n{target_block}\n```"
     )
 
+    if existing_variants:
+        joined = "\n\n---\n\n".join(existing_variants)
+        sections.append(
+            f"### Produce a DISTINCT Alternative (do NOT repeat these already-generated patches):\n{joined}"
+        )
+
     if previous_feedback:
         sections.append(
             f"### Previous Attempt Failed Verification — Fix These Exact Issues:\n{previous_feedback}"
@@ -84,6 +95,8 @@ def build_refactor_patch_prompt(
     target_block: str,
     violation: MaintainabilityViolation,
     previous_feedback: str | None = None,
+    strategy_hint: str | None = None,
+    existing_variants: list[str] | None = None,
 ) -> tuple[str, str]:
     """Build `(system_prompt, user_prompt)` for maintainability refactoring."""
     sections = [
@@ -92,9 +105,18 @@ def build_refactor_patch_prompt(
         f"- Function : {violation.func_name}\n"
         f"- Metric   : {violation.metric} = {violation.current_value} (limit: <= {violation.limit})\n"
         f"- Language : {violation.language}",
-        f"### Target Function Block to Refactor ({violation.language}):\n"
-        f"```{violation.language}\n{target_block}\n```",
     ]
+    if strategy_hint:
+        sections.append(f"### Required Refactoring Strategy:\n{strategy_hint}")
+    sections.append(
+        f"### Target Function Block to Refactor ({violation.language}):\n"
+        f"```{violation.language}\n{target_block}\n```"
+    )
+    if existing_variants:
+        joined = "\n\n---\n\n".join(existing_variants)
+        sections.append(
+            f"### Produce a DISTINCT Alternative (do NOT repeat these already-generated refactors):\n{joined}"
+        )
     if previous_feedback:
         sections.append(
             f"### Previous Attempt Failed Verification — Fix These Exact Issues:\n{previous_feedback}"
@@ -136,9 +158,13 @@ def synthesize_security_patch(
     card: KnowledgeCard | dict[str, object] | None = None,
     previous_feedback: str | None = None,
     cancel_event: threading.Event | None = None,
+    strategy_hint: str | None = None,
+    existing_variants: list[str] | None = None,
 ) -> tuple[str | None, str, float]:
     """Call local LLM to synthesize one security patch candidate."""
-    sys_p, user_p = build_security_patch_prompt(target_block, finding, card, previous_feedback)
+    sys_p, user_p = build_security_patch_prompt(
+        target_block, finding, card, previous_feedback, strategy_hint, existing_variants
+    )
     resp = adapter.chat(sys_p, user_p, cancel_event=cancel_event)
     code, summary = extract_patched_code(resp.content)
     return code, summary, resp.latency_ms
@@ -150,9 +176,13 @@ def synthesize_refactor_patch(
     violation: MaintainabilityViolation,
     previous_feedback: str | None = None,
     cancel_event: threading.Event | None = None,
+    strategy_hint: str | None = None,
+    existing_variants: list[str] | None = None,
 ) -> tuple[str | None, str, float]:
     """Call local LLM to synthesize one maintainability refactor candidate."""
-    sys_p, user_p = build_refactor_patch_prompt(target_block, violation, previous_feedback)
+    sys_p, user_p = build_refactor_patch_prompt(
+        target_block, violation, previous_feedback, strategy_hint, existing_variants
+    )
     resp = adapter.chat(sys_p, user_p, cancel_event=cancel_event)
     code, summary = extract_patched_code(resp.content)
     return code, summary, resp.latency_ms
