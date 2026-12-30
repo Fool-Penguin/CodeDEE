@@ -22,6 +22,7 @@ from codedee.llm.kb import KnowledgeCard, SecurityKnowledgeBase
 from codedee.security.catalog import RuleCatalog, load_catalog
 from codedee.security.graphs import FileGraph, WorkspaceGraph
 from codedee.security.pattern_scanner import Finding
+from codedee.security.slicer import extract_import_lines, insert_missing_imports
 
 from .synthesizer import synthesize_refactor_patch, synthesize_security_patch
 from .verifier import MaintainabilityViolation, verify_patch
@@ -428,6 +429,7 @@ def generate_verified_patch_options(
         return {"verified": False, "mode": mode, "options": [], "message": "No finding or violation provided."}
 
     original_block = _extract_lines(fg.source_text, start_line, end_line)
+    existing_imports = extract_import_lines(fg.source_text, fg.language)
     verified_options: list[dict[str, object]] = []
     seen_normalized: set[str] = set()
     existing_blocks: list[str] = []
@@ -446,7 +448,7 @@ def generate_verified_patch_options(
                 on_progress(f"Synthesizing Option {idx}/{len(strategies)} ({label}) · try {attempt}/{retries_per_variant}...")
             try:
                 if mode == "security" and finding is not None:
-                    cand_block, summary, latency_ms = synthesize_security_patch(
+                    cand_block, req_imps, summary, latency_ms = synthesize_security_patch(
                         adapter=adapter,
                         target_block=original_block,
                         finding=finding,
@@ -455,9 +457,11 @@ def generate_verified_patch_options(
                         cancel_event=cancel_event,
                         strategy_hint=hint,
                         existing_variants=existing_blocks or None,
+                        existing_imports=existing_imports,
+                        return_imports=True,
                     )
                 else:
-                    cand_block, summary, latency_ms = synthesize_refactor_patch(
+                    cand_block, req_imps, summary, latency_ms = synthesize_refactor_patch(
                         adapter=adapter,
                         target_block=original_block,
                         violation=violation,  # type: ignore[arg-type]
@@ -465,6 +469,8 @@ def generate_verified_patch_options(
                         cancel_event=cancel_event,
                         strategy_hint=hint,
                         existing_variants=existing_blocks or None,
+                        existing_imports=existing_imports,
+                        return_imports=True,
                     )
             except (LLMOfflineError, LLMCancelledError) as exc:
                 return {
@@ -493,6 +499,7 @@ def generate_verified_patch_options(
                 on_progress(f"Verifying Option {idx}/{len(strategies)} ({label}) through G1 Syntax · G2 Security · G3 Quality...")
 
             patched_full = _splice_lines(fg.source_text, start_line, end_line, cand_block)
+            patched_full, added_imports = insert_missing_imports(patched_full, fg.language, req_imps)
             report = verify_patch(
                 wg=wg,
                 rel_file=rel_file,
@@ -514,6 +521,8 @@ def generate_verified_patch_options(
                         "label": label,
                         "summary": summary,
                         "patched_code": cand_block,
+                        "patched_full": patched_full,
+                        "added_imports": added_imports,
                         "unified_diff": _make_unified_diff(rel_file, fg.source_text, patched_full),
                         "latency_ms": latency_ms,
                         "attempts": attempt,

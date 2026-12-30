@@ -332,7 +332,7 @@ def test_finding_payload_contract():
     assert len(findings) == 1
     payload = findings[0].to_dict()
     assert payload["status"] == "symbolic_unverified"
-    assert payload["catalogue_id"] == "VULN-ERR-001"
+    assert payload["catalogue_id"] == "VULN-CONFIG-001"
     assert payload["cwe_id"] == "CWE-209"
     assert payload["owasp_web"] == "A10:2025"
     assert payload["start_line"] == 1

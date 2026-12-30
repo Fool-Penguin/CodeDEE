@@ -33,6 +33,7 @@ interface ActivePatchDiff {
   startLine: number;
   endLine: number;
   patchedCode: string;
+  patchedFull?: string;
   label: string;
   optionNumber: number;
   virtualUri: vscode.Uri;
@@ -275,7 +276,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           firstOpt.patched_code,
           firstOpt.label,
           targetId,
-          1
+          1,
+          firstOpt.patched_full
         );
         panel.setNotice(
           'success',
@@ -308,15 +310,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     filePath: string,
     startLine: number,
     endLine: number,
-    patchedCode: string
+    patchedCode: string,
+    patchedFull?: string
   ) => {
     const targetUri = vscode.Uri.parse(uri);
     const doc = await vscode.workspace.openTextDocument(targetUri);
     const edit = new vscode.WorkspaceEdit();
-    const startPos = new vscode.Position(Math.max(0, startLine - 1), 0);
-    const endLineIdx = Math.min(Math.max(0, endLine - 1), doc.lineCount - 1);
-    const endPos = doc.lineAt(endLineIdx).range.end;
-    edit.replace(targetUri, new vscode.Range(startPos, endPos), patchedCode);
+    if (patchedFull) {
+      const fullRange = new vscode.Range(
+        new vscode.Position(0, 0),
+        doc.lineAt(Math.max(0, doc.lineCount - 1)).range.end
+      );
+      edit.replace(targetUri, fullRange, patchedFull);
+    } else {
+      const startPos = new vscode.Position(Math.max(0, startLine - 1), 0);
+      const endLineIdx = Math.min(Math.max(0, endLine - 1), doc.lineCount - 1);
+      const endPos = doc.lineAt(endLineIdx).range.end;
+      edit.replace(targetUri, new vscode.Range(startPos, endPos), patchedCode);
+    }
     await vscode.workspace.applyEdit(edit);
     await doc.save();
     await closePatchDiffTab();
@@ -329,17 +340,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     filePath: string,
     startLine: number,
     endLine: number,
-    patchedCode: string
+    patchedCode: string,
+    patchedFull?: string
   ): Promise<{ targetUri: vscode.Uri; virtualUri: vscode.Uri; merged: string }> => {
     const targetUri = vscode.Uri.parse(uri);
     const doc = await vscode.workspace.openTextDocument(targetUri);
-    const lines = doc.getText().split(/\r?\n/);
-    const repLines = patchedCode.split(/\r?\n/);
-    const merged = [
-      ...lines.slice(0, startLine - 1),
-      ...repLines,
-      ...lines.slice(endLine),
-    ].join('\n');
+    let merged = patchedFull;
+    if (!merged) {
+      const lines = doc.getText().split(/\r?\n/);
+      const repLines = patchedCode.split(/\r?\n/);
+      merged = [
+        ...lines.slice(0, startLine - 1),
+        ...repLines,
+        ...lines.slice(endLine),
+      ].join('\n');
+    }
     // Stable URI per file so switching Option 1/2/3 updates the open diff tab live in place
     const virtualUri = vscode.Uri.parse(`${PATCH_SCHEME}:/${encodeURIComponent(filePath)}`);
     return { targetUri, virtualUri, merged };
@@ -353,16 +368,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     patchedCode: string,
     label: string,
     targetId: string,
-    optionNumber: number
+    optionNumber: number,
+    patchedFull?: string
   ) => {
     const { targetUri, virtualUri, merged } = await buildMergedPatch(
       uri,
       filePath,
       startLine,
       endLine,
-      patchedCode
+      patchedCode,
+      patchedFull
     );
-    activeDiff = { targetId, uri, filePath, startLine, endLine, patchedCode, label, optionNumber, virtualUri };
+    activeDiff = { targetId, uri, filePath, startLine, endLine, patchedCode, patchedFull, label, optionNumber, virtualUri };
     patchProvider.set(virtualUri, merged);
     patchCodeLensProvider.setActiveDiff(activeDiff);
     await vscode.commands.executeCommand(
@@ -382,14 +399,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     patchedCode: string,
     label: string,
     targetId: string,
-    optionNumber: number
+    optionNumber: number,
+    patchedFull?: string
   ) => {
     const { virtualUri, merged } = await buildMergedPatch(
       uri,
       filePath,
       startLine,
       endLine,
-      patchedCode
+      patchedCode,
+      patchedFull
     );
     const hasOpenDiff = vscode.window.tabGroups.all.some((g) =>
       g.tabs.some((t) => (t.input as any)?.modified?.toString() === virtualUri.toString())
@@ -397,7 +416,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!hasOpenDiff) {
       return;
     }
-    activeDiff = { targetId, uri, filePath, startLine, endLine, patchedCode, label, optionNumber, virtualUri };
+    activeDiff = { targetId, uri, filePath, startLine, endLine, patchedCode, patchedFull, label, optionNumber, virtualUri };
     patchProvider.set(virtualUri, merged);
     patchCodeLensProvider.setActiveDiff(activeDiff);
   };
@@ -410,8 +429,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!activeDiff) {
       return;
     }
-    const { targetId, uri, filePath, startLine, endLine, patchedCode } = activeDiff;
-    await applyPatchOption(uri, filePath, startLine, endLine, patchedCode);
+    const { targetId, uri, filePath, startLine, endLine, patchedCode, patchedFull } = activeDiff;
+    await applyPatchOption(uri, filePath, startLine, endLine, patchedCode, patchedFull);
     if (targetId) {
       CodeDEEDashboardPanel.active?.clearPatchResult(targetId);
     }

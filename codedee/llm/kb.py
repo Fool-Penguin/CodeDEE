@@ -25,7 +25,8 @@ from codedee.security.catalog import RuleCatalog, load_catalog
 
 DEFAULT_KB_DIR = Path(__file__).resolve().parents[2] / "data" / "kb"
 DEFAULT_CHROMA_DIR = Path(__file__).resolve().parents[2] / "data" / "chroma_db"
-COLLECTION_NAME = "codedee_security_kb"
+COLLECTION_NAME = "codedee_knowledge_base"
+FALLBACK_COLLECTION_NAMES = ("codedee_knowledge_base", "codedee_security_kb")
 
 _TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 
@@ -151,7 +152,7 @@ def _card_from_dict(raw: dict[str, Any], index: int) -> KnowledgeCard:
     lang = str(raw.get("language", "python")).lower().strip()
     cat_id = str(raw.get("catalogue_id") or raw.get("cwe_id") or f"CARD-{index:04d}")
     cwe_id = str(raw.get("cwe_id") or "CWE-UNKNOWN").upper().strip()
-    kb_id = str(raw.get("kb_id") or f"{cat_id}-{lang}-{index:04d}")
+    kb_id = str(raw.get("kb_id") or f"{cat_id}:{lang}")
     return KnowledgeCard(
         kb_id=kb_id,
         catalogue_id=cat_id,
@@ -159,11 +160,21 @@ def _card_from_dict(raw: dict[str, Any], index: int) -> KnowledgeCard:
         cwe_name=str(raw.get("cwe_name") or raw.get("name") or cwe_id),
         language=lang,
         owasp_category=str(raw.get("owasp_category") or raw.get("owasp_web") or raw.get("owasp_llm") or ""),
-        source_pattern=str(raw.get("source_pattern") or ""),
-        sink_pattern=str(raw.get("sink_pattern") or ""),
-        sanitizer_pattern=str(raw.get("sanitizer_pattern") or ""),
-        vulnerable_example=str(raw.get("vulnerable_example") or raw.get("original_code") or ""),
-        fixed_example=str(raw.get("fixed_example") or raw.get("fixed_code") or ""),
+        source_pattern=str(raw.get("source_pattern") or raw.get("sources") or ""),
+        sink_pattern=str(raw.get("sink_pattern") or raw.get("sinks") or ""),
+        sanitizer_pattern=str(raw.get("sanitizer_pattern") or raw.get("sanitizers") or ""),
+        vulnerable_example=str(
+            raw.get("vulnerable_example")
+            or raw.get("example_original_code")
+            or raw.get("original_code")
+            or ""
+        ),
+        fixed_example=str(
+            raw.get("fixed_example")
+            or raw.get("example_fixed_code")
+            or raw.get("fixed_code")
+            or ""
+        ),
         description=str(raw.get("description") or raw.get("cwe_description") or ""),
     )
 
@@ -286,12 +297,14 @@ class SecurityKnowledgeBase:
         else:
             client = chromadb.EphemeralClient()
 
+        existing_names = {c.name for c in client.list_collections()}
+        chosen_name = next((n for n in FALLBACK_COLLECTION_NAMES if n in existing_names), COLLECTION_NAME)
         self._collection = client.get_or_create_collection(
-            name=COLLECTION_NAME,
+            name=chosen_name,
             embedding_function=ef,
             metadata={"hnsw:space": "cosine"},
         )
-        self.backend = "chromadb (ONNXMiniLM_L6_V2)"
+        self.backend = f"chromadb ({chosen_name}, ONNXMiniLM_L6_V2)"
 
     def index_cards(self, cards: Sequence[KnowledgeCard], reset: bool = False) -> int:
         """Upsert `cards` into the local vector store (and in-memory mirror)."""
@@ -327,10 +340,14 @@ class SecurityKnowledgeBase:
 
         # If persisted ChromaDB already has cards, hydrate in-memory mirror
         if self._collection is not None and self._collection.count() > 0:
-            res = self._collection.get(include=["metadatas"])
+            res = self._collection.get(include=["metadatas", "documents"])
+            docs = res.get("documents") or []
             for idx, meta in enumerate(res.get("metadatas") or (), 1):
                 if meta:
-                    card = _card_from_dict(meta, idx)
+                    merged = dict(meta)
+                    if not merged.get("description") and idx - 1 < len(docs) and docs[idx - 1]:
+                        merged["description"] = docs[idx - 1]
+                    card = _card_from_dict(merged, idx)
                     self._cards[card.kb_id] = card
             return len(self._cards)
 
