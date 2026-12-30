@@ -1,1191 +1,1867 @@
-# CodeDEE Rule Catalog (D1) — 28 Vulnerability Classes (27 unique CWEs)
-# ----------------------------------------------------------------------
-# Aligned with Proposal Table 4.5 & Notion FR-SEC-01 / FR-SEC-04.
+# CodeDEE Unified Rule Catalog (D1) — 28 Vulnerability Classes (27 unique CWEs)
+# -----------------------------------------------------------------------------
+# ALL 28/28 RULES ACTIVE (18 taint + 10 CST pattern rules across Py/JS/TS).
+# Canonical IDs & metadata aligned 1:1 with:
+#   - security_vulnerability_catalogue.reference.yaml (v3.0.0)
+#   - data/chroma_db/ (D2 RAG KB, 84 cards)
+#   - dataset_v4_multifunc_with_safe_patches_1911.jsonl
 #
-# Structure notes:
-#   - 18 flow/taint-based classes start with `status: placeholder` and empty
-#     sources/sinks/sanitizers slots so they can be populated incrementally
-#     during T-15 / T-16 without modifying core engine code (NFR-EXT-01).
-#   - 10 config / non-flow classes are `status: active` with declarative
-#     Tree-sitter CST patterns consumed by `pattern_scanner.py` (T-17).
-#   - CWE-200 is split into VULN-LLM-002 (LLM02:2025) and VULN-LLM-007 (LLM07:2025).
-#   - Prototype Pollution (CWE-1321) applies to JS/TS only -> 28*3 - 1 = 83
-#     language-scoped entries, matching ChromaDB D2's 83 cards.
-
-version: "1.0.0"
-
+version: 3.0.0
 rules:
-  # ==========================================================================
-  # 1. INJECTION (10 classes — taint placeholders for T-15/T-16)
-  # ==========================================================================
-  - catalogue_id: VULN-INJ-001
-    cwe_id: CWE-89
-    name: SQL Injection
-    category: Injection
-    description: Untrusted user input is directly concatenated into SQL query strings.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: active
-    languages:
-      python:
-        sources:
-          - request.args
-          - request.form
-          - request.json
-          - request.values
-          - request.get_json
-          - request.GET
-          - request.POST
-          - request.query_params
-          - request.body
-          - input
-        sinks:
-          - execute
-          - executemany
-          - executescript
-          - raw
-          - text
-        sanitizers:
-          - int
-          - float
-          - bool
-          - uuid.UUID
-          - escape_string
-          - quote_ident
-          - sanitize
-          - allowlist
-        patterns: []
-      javascript:
-        sources:
-          - req.query
-          - req.body
-          - req.params
-          - req.headers
-          - request.query
-          - request.body
-          - request.params
-          - URLSearchParams
-        sinks:
-          - query
-          - execute
-          - exec
-          - raw
-          - all
-          - get
-          - run
-        sanitizers:
-          - Number
-          - parseInt
-          - parseFloat
-          - Boolean
-          - escape
-          - sanitize
-          - allowlist
-        patterns: []
-      typescript:
-        sources:
-          - req.query
-          - req.body
-          - req.params
-          - req.headers
-          - request.query
-          - request.body
-          - request.params
-          - URLSearchParams
-        sinks:
-          - query
-          - execute
-          - exec
-          - raw
-          - all
-          - get
-          - run
-        sanitizers:
-          - Number
-          - parseInt
-          - parseFloat
-          - Boolean
-          - escape
-          - sanitize
-          - allowlist
-        patterns: []
-
-  - catalogue_id: VULN-INJ-002
-    cwe_id: CWE-78
-    name: OS Command Injection
-    category: Injection
-    description: Untrusted input is passed directly to system shell execution primitives.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-003
-    cwe_id: CWE-77
-    name: Command Injection (General)
-    category: Injection
-    description: Improper neutralization of special characters when constructing OS commands.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-004
-    cwe_id: CWE-94
-    name: Code Injection (Eval / Dynamic Execution)
-    category: Injection
-    description: Untrusted data is passed to dynamic code evaluation interpreters.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-005
-    cwe_id: CWE-95
-    name: Eval Injection
-    category: Injection
-    description: User input is executed directly inside dynamic language eval constructs.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-006
-    cwe_id: CWE-1336
-    name: Server-Side Template Injection (SSTI)
-    category: Injection
-    description: Untrusted input is parsed directly as a server template string.
-    owasp_web: null
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-007
-    cwe_id: CWE-943
-    name: NoSQL Injection
-    category: Injection
-    description: Untrusted input containing NoSQL query selectors is processed without sanitization.
-    owasp_web: null
-    owasp_llm: null
-    cvss_v31_score: 8.6
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:L
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INJ-008
-    cwe_id: CWE-79
-    name: Cross-Site Scripting (XSS)
-    category: Injection
-    description: Untrusted input is reflected in HTML responses or DOM sinks without escaping.
-    owasp_web: A05:2025
-    owasp_llm: null
-    cvss_v31_score: 6.1
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
-    severity: medium
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-LLM-001
-    cwe_id: CWE-1427
-    name: Direct & Indirect Prompt Injection
-    category: Injection
-    description: Adversarial user input or retrieved RAG data overrides system instructions in LLM pipelines.
-    owasp_web: null
-    owasp_llm: LLM01:2025
-    cvss_v31_score: 8.6
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:L/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-LLM-005
-    cwe_id: CWE-1426
-    name: Improper Output Handling (LLM Execution Sinks)
-    category: Injection
-    description: Raw LLM completions are piped directly to sensitive downstream sinks without validation.
-    owasp_web: null
-    owasp_llm: LLM05:2025
-    cvss_v31_score: 8.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  # ==========================================================================
-  # 2. BROKEN ACCESS CONTROL & PATH HANDLING (7 classes)
-  # ==========================================================================
-  - catalogue_id: VULN-TRAV-001
-    cwe_id: CWE-22
-    name: Path Traversal / Arbitrary File Inclusion
-    category: Broken Access Control & Path Handling
-    description: Untrusted file path parameters allow reading or writing files outside the intended root.
-    owasp_web: A01:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-AC-001
-    cwe_id: CWE-601
-    name: Open Redirect
-    category: Broken Access Control & Path Handling
-    description: Untrusted URL input in redirection routines redirects users to malicious sites.
-    owasp_web: A01:2025
-    owasp_llm: null
-    cvss_v31_score: 6.1
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
-    severity: medium
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-AC-002
-    cwe_id: CWE-862
-    name: Missing Authorization Decorator / Route Guard
-    category: Broken Access Control & Path Handling
-    description: Sensitive administrative or privileged web routes lack explicit authentication/authorization checks.
-    owasp_web: A01:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-missing-auth-route
-            description: Privileged Flask/FastAPI route missing an auth decorator or dependency guard
-            query: |
-              (decorated_definition
-                (decorator
-                  (call
-                    function: (attribute
-                      attribute: (identifier) @route_method)
-                    arguments: (argument_list
-                      (string) @route_path)))) @finding
-            match:
-              route_method: "^(route|get|post|put|delete|patch)$"
-              route_path: "(?i)/(admin|internal|config|billing|users|delete)"
-            enclosing_not_match: "(?i)(login_required|requires_auth|auth_required|jwt_required|permission_required|roles_required|admin_required|require_admin|require_auth|Depends\\s*\\([^)]*(auth|user|admin|role|perm|token))"
-            message: "Privileged route {route_path} lacks an explicit authentication/authorization decorator or dependency guard."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-missing-auth-route
-            description: Privileged Express route handler registered without auth middleware
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @route_method)
-                arguments: (arguments
-                  (string) @route_path)) @finding
-            match:
-              route_method: "^(get|post|put|delete|patch|all)$"
-              route_path: "(?i)/(admin|internal|config|billing|users|delete)"
-            check: express_missing_auth_middleware
-            message: "Privileged route {route_path} is registered without an authentication/authorization middleware."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-missing-auth-route
-            description: Privileged Express/TS route handler registered without auth middleware
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @route_method)
-                arguments: (arguments
-                  (string) @route_path)) @finding
-            match:
-              route_method: "^(get|post|put|delete|patch|all)$"
-              route_path: "(?i)/(admin|internal|config|billing|users|delete)"
-            check: express_missing_auth_middleware
-            message: "Privileged route {route_path} is registered without an authentication/authorization middleware."
-
-  - catalogue_id: VULN-AC-003
-    cwe_id: CWE-352
-    name: Cross-Site Request Forgery (CSRF)
-    category: Broken Access Control & Path Handling
-    description: State-changing HTTP endpoints disable or omit anti-forgery token validation.
-    owasp_web: A01:2025
-    owasp_llm: null
-    cvss_v31_score: 6.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:H/A:N
-    severity: medium
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-django-csrf-exempt
-            description: Django @csrf_exempt decorator disables CSRF protection
-            query: |
-              (decorator
-                (identifier) @dec_name) @finding
-            match:
-              dec_name: "^csrf_exempt$"
-            message: "CSRF protection is explicitly disabled via @csrf_exempt."
-          - id: py-csrf-config-disabled
-            description: Flask-WTF or Django CSRF protection disabled in configuration
-            query: |
-              (assignment
-                left: (identifier) @key
-                right: (false) @val) @finding
-            match:
-              key: "(?i)^(wtf_csrf_enabled|csrf_enabled|csrf_cookie_secure)$"
-            message: "CSRF protection setting '{key}' is disabled (False)."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-csrf-disabled-option
-            description: CSRF protection explicitly disabled in options object
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @key
-                value: (false) @val) @finding
-            match:
-              key: "(?i)^['\"]?(csrf|csrfProtection|xsrf)['\"]?$"
-            message: "CSRF protection is explicitly disabled ({key}: false)."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-csrf-disabled-option
-            description: CSRF protection explicitly disabled in options object
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @key
-                value: (false) @val) @finding
-            match:
-              key: "(?i)^['\"]?(csrf|csrfProtection|xsrf)['\"]?$"
-            message: "CSRF protection is explicitly disabled ({key}: false)."
-
-  - catalogue_id: VULN-SSRF-001
-    cwe_id: CWE-918
-    name: Server-Side Request Forgery (SSRF)
-    category: Broken Access Control & Path Handling
-    description: Server-side network fetch routines fetch attacker-supplied URLs without restricting internal addresses.
-    owasp_web: A01:2025
-    owasp_llm: null
-    cvss_v31_score: 8.6
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-LLM-002
-    cwe_id: CWE-200
-    name: Sensitive Information Disclosure in Context
-    category: Broken Access Control & Path Handling
-    description: Environment secrets, API tokens, or private user data are inadvertently included in LLM context windows or logs.
-    owasp_web: null
-    owasp_llm: LLM02:2025
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-LLM-007
-    cwe_id: CWE-200
-    name: System Prompt & Intellectual Property Leakage
-    category: Broken Access Control & Path Handling
-    description: Prompt extraction techniques or unprotected endpoints reveal proprietary system prompts and guardrails.
-    owasp_web: null
-    owasp_llm: LLM07:2025
-    cvss_v31_score: 6.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N
-    severity: medium
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  # ==========================================================================
-  # 3. SOFTWARE & DATA INTEGRITY FAILURES (3 classes — taint placeholders)
-  # ==========================================================================
-  - catalogue_id: VULN-INT-001
-    cwe_id: CWE-502
-    name: Insecure Deserialization
-    category: Software & Data Integrity Failures
-    description: Untrusted serialized byte streams are reconstituted into memory, executing arbitrary code.
-    owasp_web: A08:2025
-    owasp_llm: null
-    cvss_v31_score: 9.8
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
-    severity: critical
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INT-002
-    cwe_id: CWE-1321
-    name: Prototype Pollution
-    category: Software & Data Integrity Failures
-    description: Recursive merging of user-supplied objects in JS/TS modifies Object.prototype.
-    owasp_web: null
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  - catalogue_id: VULN-INT-003
-    cwe_id: CWE-915
-    name: Mass Assignment / Object Attribute Overwrite
-    category: Software & Data Integrity Failures
-    description: HTTP parameters are bound directly to internal data models, allowing modification of privileged fields.
-    owasp_web: A08:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N
-    severity: high
-    detection_mode: taint
-    status: placeholder
-    languages:
-      python: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      javascript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-      typescript: { sources: [], sinks: [], sanitizers: [], patterns: [] }
-
-  # ==========================================================================
-  # 4. AUTHENTICATION FAILURES (1 class — active for T-17)
-  # ==========================================================================
-  - catalogue_id: VULN-AUTH-001
-    cwe_id: CWE-798
-    name: Use of Hard-coded Credentials
-    category: Authentication Failures
-    description: Plaintext API keys, database passwords, or encryption tokens are hard-coded into source files.
-    owasp_web: A07:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-hardcoded-credential-assign
-            description: Hard-coded secret assigned to a credential-like variable name
-            query: |
-              (assignment
-                left: (identifier) @var
-                right: (string) @val) @finding
-            match:
-              var: "(?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)"
-            not_match:
-              val: "^([\"']{1,3}\\s*[\"']{1,3})$"
-            message: "Hard-coded credential assigned to '{var}'; load secrets from environment variables or a secret manager."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-hardcoded-credential-var
-            description: Hard-coded secret in JS variable declaration
-            query: |
-              (variable_declarator
-                name: (identifier) @var
-                value: (string) @val) @finding
-            match:
-              var: "(?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)"
-            not_match:
-              val: "^['\"]\\s*['\"]$"
-            message: "Hard-coded credential assigned to '{var}'; load secrets from process.env or a secret manager."
-          - id: js-hardcoded-credential-pair
-            description: Hard-coded secret in JS object literal
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @var
-                value: (string) @val) @finding
-            match:
-              var: "(?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)"
-            not_match:
-              val: "^['\"]\\s*['\"]$"
-            message: "Hard-coded credential in property {var}; load secrets from process.env or a secret manager."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-hardcoded-credential-var
-            description: Hard-coded secret in TS variable declaration
-            query: |
-              (variable_declarator
-                name: (identifier) @var
-                value: (string) @val) @finding
-            match:
-              var: "(?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)"
-            not_match:
-              val: "^['\"]\\s*['\"]$"
-            message: "Hard-coded credential assigned to '{var}'; load secrets from process.env or a secret manager."
-          - id: ts-hardcoded-credential-pair
-            description: Hard-coded secret in TS object literal
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @var
-                value: (string) @val) @finding
-            match:
-              var: "(?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)"
-            not_match:
-              val: "^['\"]\\s*['\"]$"
-            message: "Hard-coded credential in property {var}; load secrets from process.env or a secret manager."
-
-  # ==========================================================================
-  # 5. CRYPTOGRAPHIC FAILURES (4 classes — active for T-17)
-  # ==========================================================================
-  - catalogue_id: VULN-CRYPTO-001
-    cwe_id: CWE-327
-    name: Broken or Risky Cryptographic Algorithm
-    category: Cryptographic Failures
-    description: Use of cryptographically broken symmetric ciphers (DES, RC4, Blowfish) or insecure block modes (ECB).
-    owasp_web: A04:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-weak-cipher-attr
-            description: Use of DES/DES3/ARC4/Blowfish/RC4 or MODE_ECB in Python crypto libraries
-            query: |
-              (attribute
-                attribute: (identifier) @algo) @finding
-            match:
-              algo: "^(DES|DES3|ARC4|Blowfish|RC4|MODE_ECB|ECB)$"
-            message: "Broken or risky cryptographic primitive '{algo}' detected; use AES-GCM or ChaCha20-Poly1305."
-          - id: py-weak-cipher-call
-            description: Direct invocation of broken cipher classes (DES/ARC4/Blowfish)
-            query: |
-              (call
-                function: (identifier) @algo) @finding
-            match:
-              algo: "^(DES|DES3|ARC4|Blowfish|RC4|ECB)$"
-            message: "Broken or risky cryptographic primitive '{algo}' detected; use AES-GCM or ChaCha20-Poly1305."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-weak-cipher-createcipher
-            description: Deprecated crypto.createCipher or weak algorithm in createCipheriv
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments
-                  (string) @algo)) @finding
-            match:
-              method: "^(createCipher|createCipheriv|createDecipher|createDecipheriv)$"
-              algo: "(?i)(des|rc4|bf|blowfish|ecb)"
-            message: "Broken or risky cipher {algo} passed to {method}; use aes-256-gcm."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-weak-cipher-createcipher
-            description: Deprecated crypto.createCipher or weak algorithm in createCipheriv
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments
-                  (string) @algo)) @finding
-            match:
-              method: "^(createCipher|createCipheriv|createDecipher|createDecipheriv)$"
-              algo: "(?i)(des|rc4|bf|blowfish|ecb)"
-            message: "Broken or risky cipher {algo} passed to {method}; use aes-256-gcm."
-
-  - catalogue_id: VULN-CRYPTO-002
-    cwe_id: CWE-328
-    name: Use of Weak Hash Algorithm
-    category: Cryptographic Failures
-    description: Use of cryptographically broken or collision-prone hash functions (MD5, SHA-1).
-    owasp_web: A04:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-weak-hash-hashlib
-            description: hashlib.md5() or hashlib.sha1()
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)) @finding
-            match:
-              obj: "^hashlib$"
-              method: "^(md5|sha1)$"
-            message: "Weak hash algorithm 'hashlib.{method}' detected; use SHA-256/SHA-3 (or Argon2/bcrypt for passwords)."
-          - id: py-weak-hash-hashlib-new
-            description: hashlib.new("md5"|"sha1")
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)
-                arguments: (argument_list
-                  (string) @algo)) @finding
-            match:
-              obj: "^hashlib$"
-              method: "^new$"
-              algo: "(?i)^['\"]?(md5|sha1|sha-1)['\"]?$"
-            message: "Weak hash algorithm {algo} passed to hashlib.new(); use SHA-256 or stronger."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-weak-hash-createhash
-            description: crypto.createHash('md5'|'sha1')
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments
-                  (string) @algo)) @finding
-            match:
-              method: "^createHash$"
-              algo: "(?i)^['\"](md5|sha1|sha-1)['\"]$"
-            message: "Weak hash algorithm {algo} in createHash(); use sha256 or sha512."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-weak-hash-createhash
-            description: crypto.createHash('md5'|'sha1')
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments
-                  (string) @algo)) @finding
-            match:
-              method: "^createHash$"
-              algo: "(?i)^['\"](md5|sha1|sha-1)['\"]$"
-            message: "Weak hash algorithm {algo} in createHash(); use sha256 or sha512."
-
-  - catalogue_id: VULN-CRYPTO-003
-    cwe_id: CWE-338
-    name: Use of Weak PRNG for Security Tokens
-    category: Cryptographic Failures
-    description: Use of non-cryptographic PRNGs (Python random, JS Math.random) for security tokens or keys.
-    owasp_web: A04:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-weak-prng-security-context
-            description: Python random.* used in security token/key/session/password context
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)) @finding
-            match:
-              obj: "^random$"
-              method: "^(random|randint|randrange|choice|choices|sample|getrandbits)$"
-            enclosing_match: "(?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|api_key)"
-            message: "Non-cryptographic PRNG 'random.{method}' used in security context; use Python's 'secrets' module."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-weak-prng-security-context
-            description: Math.random() used in security token/key/session/password context
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)) @finding
-            match:
-              obj: "^Math$"
-              method: "^random$"
-            enclosing_match: "(?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|apiKey)"
-            message: "Non-cryptographic PRNG 'Math.random()' used in security context; use crypto.randomBytes() or crypto.randomUUID()."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-weak-prng-security-context
-            description: Math.random() used in security token/key/session/password context
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)) @finding
-            match:
-              obj: "^Math$"
-              method: "^random$"
-            enclosing_match: "(?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|apiKey)"
-            message: "Non-cryptographic PRNG 'Math.random()' used in security context; use crypto.randomBytes() or crypto.randomUUID()."
-
-  - catalogue_id: VULN-CRYPTO-004
-    cwe_id: CWE-347
-    name: JWT Signature Verification Bypass
-    category: Cryptographic Failures
-    description: JWT decode/verify functions configured with verify_signature=False or accepting algorithm 'none'.
-    owasp_web: A04:2025
-    owasp_llm: null
-    cvss_v31_score: 9.1
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
-    severity: critical
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-jwt-verify-false
-            description: jwt.decode() with verify=False or verify_signature=False or algorithms=['none']
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)
-                arguments: (argument_list) @args) @finding
-            match:
-              obj: "^jwt$"
-              method: "^decode$"
-              args: "(?i)(verify_signature['\"]?\\s*[:=]\\s*False|\\bverify\\s*=\\s*False|['\"]none['\"])"
-            message: "JWT signature verification is bypassed in jwt.decode(); always verify signatures with an explicit safe algorithm."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-jwt-decode-unverified
-            description: jwt.decode() used without signature verification
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)) @finding
-            match:
-              obj: "^jwt$"
-              method: "^decode$"
-            message: "jwt.decode() does not verify token signatures; use jwt.verify() with an explicit algorithm allowlist."
-          - id: js-jwt-alg-none
-            description: jwt.verify() allowing algorithm 'none'
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              obj: "^jwt$"
-              method: "^verify$"
-              args: "(?i)['\"]none['\"]"
-            message: "JWT verification allows algorithm 'none'; specify an explicit strong algorithm (e.g., HS256, RS256)."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-jwt-decode-unverified
-            description: jwt.decode() used without signature verification
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)) @finding
-            match:
-              obj: "^jwt$"
-              method: "^decode$"
-            message: "jwt.decode() does not verify token signatures; use jwt.verify() with an explicit algorithm allowlist."
-          - id: ts-jwt-alg-none
-            description: jwt.verify() allowing algorithm 'none'
-            query: |
-              (call_expression
-                function: (member_expression
-                  object: (identifier) @obj
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              obj: "^jwt$"
-              method: "^verify$"
-              args: "(?i)['\"]none['\"]"
-            message: "JWT verification allows algorithm 'none'; specify an explicit strong algorithm (e.g., HS256, RS256)."
-
-  # ==========================================================================
-  # 6. SECURITY MISCONFIGURATION (2 classes — active for T-17)
-  # ==========================================================================
-  - catalogue_id: VULN-CFG-001
-    cwe_id: CWE-611
-    name: XML External Entity (XXE) Injection
-    category: Security Misconfiguration
-    description: XML parsers configured with external entity resolution or DTD processing enabled.
-    owasp_web: A02:2025
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-lxml-xxe-parser
-            description: lxml XMLParser with resolve_entities=True or load_dtd=True
-            query: |
-              (call
-                function: [(identifier) (attribute)] @fn
-                arguments: (argument_list) @args) @finding
-            match:
-              fn: "XMLParser$"
-              args: "(resolve_entities\\s*=\\s*True|load_dtd\\s*=\\s*True)"
-            message: "XML parser enables external entity resolution or DTD loading (XXE risk); set resolve_entities=False and no_network=True, or use defusedxml."
-          - id: py-stdlib-xml-parse
-            description: Unprotected xml.etree.ElementTree / minidom / sax parsing
-            query: |
-              (call
-                function: (attribute
-                  object: [(identifier) (attribute)] @obj
-                  attribute: (identifier) @method)) @finding
-            match:
-              obj: "(ElementTree|ET|minidom|pulldom|sax)$"
-              method: "^(parse|fromstring|parseString)$"
-            enclosing_not_match: "defusedxml"
-            message: "Standard library XML parser '{obj}.{method}' is vulnerable to XML entity attacks; prefer defusedxml."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-libxmljs-noent
-            description: "libxmljs parseXml with noent: true (enables external entities)"
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              method: "^(parseXml|parseXmlString)$"
-              args: "(?i)(noent\\s*:\\s*true|dtdload\\s*:\\s*true)"
-            message: "XML parser '{method}' enables external entities (noent/dtdload: true); disable entity expansion."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-libxmljs-noent
-            description: "libxmljs parseXml with noent: true (enables external entities)"
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              method: "^(parseXml|parseXmlString)$"
-              args: "(?i)(noent\\s*:\\s*true|dtdload\\s*:\\s*true)"
-            message: "XML parser '{method}' enables external entities (noent/dtdload: true); disable entity expansion."
-
-  - catalogue_id: VULN-CFG-002
-    cwe_id: CWE-1333
-    name: Regular Expression Denial of Service (ReDoS)
-    category: Security Misconfiguration
-    description: Vulnerable regular expressions with nested quantifiers cause exponential catastrophic backtracking.
-    owasp_web: null
-    owasp_llm: null
-    cvss_v31_score: 7.5
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H
-    severity: high
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-redos-re-call
-            description: Python re.compile/match/search/findall with nested quantifiers
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)
-                arguments: (argument_list
-                  (string) @regex_pattern)) @finding
-            match:
-              obj: "^re$"
-              method: "^(compile|match|search|fullmatch|findall|finditer|sub)$"
-            check: redos_nested_quantifier
-            message: "Potentially catastrophic backtracking (ReDoS) in regex {regex_pattern}; eliminate nested quantifiers."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-redos-regex-literal
-            description: JavaScript regex literal with nested quantifiers
-            query: |
-              (regex
-                pattern: (regex_pattern) @regex_pattern) @finding
-            check: redos_nested_quantifier
-            message: "Potentially catastrophic backtracking (ReDoS) in regex /{regex_pattern}/; eliminate nested quantifiers."
-          - id: js-redos-new-regexp
-            description: JavaScript new RegExp(...) with nested quantifiers
-            query: |
-              (new_expression
-                constructor: (identifier) @ctor
-                arguments: (arguments
-                  (string) @regex_pattern)) @finding
-            match:
-              ctor: "^RegExp$"
-            check: redos_nested_quantifier
-            message: "Potentially catastrophic backtracking (ReDoS) in RegExp({regex_pattern}); eliminate nested quantifiers."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-redos-regex-literal
-            description: TypeScript regex literal with nested quantifiers
-            query: |
-              (regex
-                pattern: (regex_pattern) @regex_pattern) @finding
-            check: redos_nested_quantifier
-            message: "Potentially catastrophic backtracking (ReDoS) in regex /{regex_pattern}/; eliminate nested quantifiers."
-          - id: ts-redos-new-regexp
-            description: TypeScript new RegExp(...) with nested quantifiers
-            query: |
-              (new_expression
-                constructor: (identifier) @ctor
-                arguments: (arguments
-                  (string) @regex_pattern)) @finding
-            match:
-              ctor: "^RegExp$"
-            check: redos_nested_quantifier
-            message: "Potentially catastrophic backtracking (ReDoS) in RegExp({regex_pattern}); eliminate nested quantifiers."
-
-  # ==========================================================================
-  # 7. MISHANDLING OF EXCEPTIONAL CONDITIONS (1 class — active for T-17)
-  # ==========================================================================
-  - catalogue_id: VULN-ERR-001
-    cwe_id: CWE-209
-    name: Debug Mode Active / Verbose Error Stack Exposure
-    category: Mishandling of Exceptional Conditions
-    description: Web framework debug flags (DEBUG=True) or unhandled exception handlers expose stack traces.
-    owasp_web: A10:2025
-    owasp_llm: null
-    cvss_v31_score: 5.3
-    cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
-    severity: medium
-    detection_mode: pattern
-    status: active
-    languages:
-      python:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: py-debug-flag-true
-            description: DEBUG = True in Python settings/config
-            query: |
-              (assignment
-                left: (identifier) @var
-                right: (true) @val) @finding
-            match:
-              var: "^DEBUG$"
-            message: "Debug mode is enabled (DEBUG = True); disable debug mode in production to avoid exposing stack traces."
-          - id: py-debug-kwarg-true
-            description: app.run(debug=True) or FastAPI(debug=True)
-            query: |
-              (keyword_argument
-                name: (identifier) @kw
-                value: (true) @val) @finding
-            match:
-              kw: "^debug$"
-            message: "Framework debug mode is enabled (debug=True); disable it in production."
-          - id: py-traceback-format-exc
-            description: Exposing traceback.format_exc() to callers
-            query: |
-              (call
-                function: (attribute
-                  object: (identifier) @obj
-                  attribute: (identifier) @method)) @finding
-            match:
-              obj: "^traceback$"
-              method: "^format_exc$"
-            message: "Verbose stack trace via traceback.format_exc() may leak internal details; log internally and return a generic error."
-      javascript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: js-error-stack-response
-            description: Sending err.stack in HTTP response
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              method: "^(send|json|end)$"
-              args: "\\b(err|error|e)\\.stack\\b"
-            message: "Verbose error stack trace exposed in HTTP response ({method}); log internally and return a generic message."
-          - id: js-debug-true-option
-            description: "debug: true in server/framework configuration"
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @key
-                value: (true) @val) @finding
-            match:
-              key: "^['\"]?debug['\"]?$"
-            message: "Debug mode is enabled (debug: true); disable in production."
-      typescript:
-        sources: []
-        sinks: []
-        sanitizers: []
-        patterns:
-          - id: ts-error-stack-response
-            description: Sending err.stack in HTTP response
-            query: |
-              (call_expression
-                function: (member_expression
-                  property: (property_identifier) @method)
-                arguments: (arguments) @args) @finding
-            match:
-              method: "^(send|json|end)$"
-              args: "\\b(err|error|e)\\.stack\\b"
-            message: "Verbose error stack trace exposed in HTTP response ({method}); log internally and return a generic message."
-          - id: ts-debug-true-option
-            description: "debug: true in server/framework configuration"
-            query: |
-              (pair
-                key: [(property_identifier) (string)] @key
-                value: (true) @val) @finding
-            match:
-              key: "^['\"]?debug['\"]?$"
-            message: "Debug mode is enabled (debug: true); disable in production."
+- catalogue_id: VULN-INJ-001
+  cwe_id: CWE-89
+  name: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')
+  category: Injection
+  description: Untrusted user input is directly concatenated into SQL query strings.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: 2
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      sinks:
+      - execute
+      - executemany
+      - executescript
+      - raw
+      - text
+      sanitizers:
+      - int
+      - float
+      - bool
+      - uuid.UUID
+      - escape_string
+      - quote_ident
+      - sanitize
+      - allowlist
+      patterns: []
+    javascript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      sinks:
+      - query
+      - execute
+      - exec
+      - raw
+      - all
+      - get
+      - run
+      sanitizers:
+      - Number
+      - parseInt
+      - parseFloat
+      - Boolean
+      - escape
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      sinks:
+      - query
+      - execute
+      - exec
+      - raw
+      - all
+      - get
+      - run
+      sanitizers:
+      - Number
+      - parseInt
+      - parseFloat
+      - Boolean
+      - escape
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-INJ-002
+  cwe_id: CWE-78
+  name: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')
+  category: Injection
+  description: Untrusted input is passed directly to system shell execution primitives.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: 9
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.data
+      - request.get_data
+      - request.files
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      - os.environ
+      sinks:
+      - os.system
+      - os.popen
+      - subprocess.run
+      - subprocess.Popen
+      - subprocess.call
+      - subprocess.check_output
+      - check_output
+      sanitizers:
+      - shlex.quote
+      - shlex.split
+      - sanitize
+      - allowlist
+      - validate
+      patterns: []
+    javascript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - process.env
+      sinks:
+      - exec
+      - execSync
+      - spawn
+      - spawnSync
+      - execFile
+      sanitizers:
+      - execFile
+      - sanitize
+      - allowlist
+      - validate
+      patterns: []
+    typescript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - process.env
+      sinks:
+      - exec
+      - execSync
+      - spawn
+      - spawnSync
+      - execFile
+      sanitizers:
+      - execFile
+      - sanitize
+      - allowlist
+      - validate
+      patterns: []
+- catalogue_id: VULN-INJ-003
+  cwe_id: CWE-94
+  name: Improper Control of Generation of Code ('Code Injection / Eval Injection')
+  category: Injection
+  description: Untrusted data is passed to dynamic code evaluation interpreters.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: 10
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: &id002
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.data
+      - request.get_data
+      - request.files
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      sinks:
+      - eval
+      - exec
+      - compile
+      sanitizers:
+      - ast.literal_eval
+      - literal_eval
+      - json.loads
+      - sanitize
+      - allowlist
+      patterns: []
+    javascript:
+      sources: &id001
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      sinks:
+      - eval
+      - Function
+      - setTimeout
+      - setInterval
+      sanitizers:
+      - JSON.parse
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - eval
+      - Function
+      - setTimeout
+      - setInterval
+      sanitizers:
+      - JSON.parse
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-INJ-004
+  cwe_id: CWE-1336
+  name: Server-Side Template Injection (SSTI)
+  category: Injection
+  description: Untrusted input is parsed directly as a server template string.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - render_template_string
+      - Template
+      - from_string
+      sanitizers:
+      - render_template
+      - SandboxedEnvironment
+      - escape
+      - html.escape
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - renderString
+      - compile
+      - ejs.render
+      - nunjucks.renderString
+      - handlebars.compile
+      sanitizers:
+      - escape
+      - DOMPurify.sanitize
+      - validator.escape
+      - sanitize
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - renderString
+      - compile
+      - ejs.render
+      - nunjucks.renderString
+      - handlebars.compile
+      sanitizers:
+      - escape
+      - DOMPurify.sanitize
+      - validator.escape
+      - sanitize
+      patterns: []
+- catalogue_id: VULN-INJ-005
+  cwe_id: CWE-943
+  name: Improper Neutralization of Special Elements in Data Query Logic ('NoSQL Injection')
+  category: Injection
+  description: Untrusted input containing NoSQL query selectors is processed without sanitization.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - find
+      - find_one
+      - update_one
+      - delete_one
+      - aggregate
+      sanitizers:
+      - str
+      - int
+      - mongo_sanitize
+      - sanitize
+      - allowlist
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - find
+      - findOne
+      - findOneAndUpdate
+      - deleteOne
+      - aggregate
+      sanitizers:
+      - String
+      - Number
+      - mongoSanitize
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - find
+      - findOne
+      - findOneAndUpdate
+      - deleteOne
+      - aggregate
+      sanitizers:
+      - String
+      - Number
+      - mongoSanitize
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-INJ-006
+  cwe_id: CWE-611
+  name: Improper Restriction of XML External Entity Reference ('XML External Entity - XXE')
+  category: Security Misconfiguration
+  description: XML parsers configured with external entity resolution or DTD processing enabled.
+  owasp_web: A02:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-lxml-xxe-parser
+        description: lxml XMLParser with resolve_entities=True or load_dtd=True
+        query: "(call\n  function: [(identifier) (attribute)] @fn\n  arguments: (argument_list) @args) @finding\n"
+        match:
+          fn: XMLParser$
+          args: (resolve_entities\s*=\s*True|load_dtd\s*=\s*True)
+        message: XML parser enables external entity resolution or DTD loading (XXE risk); set resolve_entities=False and no_network=True,
+          or use defusedxml.
+      - id: py-stdlib-xml-parse
+        description: Unprotected xml.etree.ElementTree / minidom / sax parsing
+        query: "(call\n  function: (attribute\n    object: [(identifier) (attribute)] @obj\n    attribute: (identifier) @method))\
+          \ @finding\n"
+        match:
+          obj: (ElementTree|ET|minidom|pulldom|sax)$
+          method: ^(parse|fromstring|parseString)$
+        enclosing_not_match: defusedxml
+        message: Standard library XML parser '{obj}.{method}' is vulnerable to XML entity attacks; prefer defusedxml.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-libxmljs-noent
+        description: 'libxmljs parseXml with noent: true (enables external entities)'
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments) @args) @finding\n"
+        match:
+          method: ^(parseXml|parseXmlString)$
+          args: (?i)(noent\s*:\s*true|dtdload\s*:\s*true)
+        message: 'XML parser ''{method}'' enables external entities (noent/dtdload: true); disable entity expansion.'
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-libxmljs-noent
+        description: 'libxmljs parseXml with noent: true (enables external entities)'
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments) @args) @finding\n"
+        match:
+          method: ^(parseXml|parseXmlString)$
+          args: (?i)(noent\s*:\s*true|dtdload\s*:\s*true)
+        message: 'XML parser ''{method}'' enables external entities (noent/dtdload: true); disable entity expansion.'
+- catalogue_id: VULN-INJ-007
+  cwe_id: CWE-77
+  name: Improper Neutralization of Special Elements used in a Command ('Command Injection')
+  category: Injection
+  description: Improper neutralization of special characters when constructing OS commands.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: 23
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.data
+      - request.get_data
+      - request.files
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      - os.environ
+      sinks:
+      - os.system
+      - os.popen
+      - subprocess.Popen
+      - subprocess.run
+      - subprocess.call
+      sanitizers:
+      - shlex.quote
+      - shlex.split
+      - sanitize
+      - allowlist
+      patterns: []
+    javascript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - process.env
+      sinks:
+      - exec
+      - execSync
+      - spawn
+      - spawnSync
+      sanitizers:
+      - execFile
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - process.env
+      sinks:
+      - exec
+      - execSync
+      - spawn
+      - spawnSync
+      sanitizers:
+      - execFile
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-INJ-008
+  cwe_id: CWE-95
+  name: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')
+  category: Injection
+  description: User input is executed directly inside dynamic language eval constructs.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - eval
+      - exec
+      sanitizers:
+      - ast.literal_eval
+      - literal_eval
+      - sanitize
+      - allowlist
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - eval
+      - Function
+      sanitizers:
+      - JSON.parse
+      - vm.runInNewContext
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - eval
+      - Function
+      sanitizers:
+      - JSON.parse
+      - vm.runInNewContext
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-XSS-001
+  cwe_id: CWE-79
+  name: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting - Reflected/Stored/DOM')
+  category: Injection
+  description: Untrusted input is reflected in HTML responses or DOM sinks without escaping.
+  owasp_web: A05:2025
+  owasp_llm: null
+  mitre_cwe_rank: 1
+  cvss_v31_score: 8.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - render_template_string
+      - Markup
+      - mark_safe
+      - Response
+      sanitizers:
+      - html.escape
+      - markupsafe.escape
+      - bleach.clean
+      - escape
+      - sanitize
+      patterns: []
+    javascript:
+      sources: &id003
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - location.search
+      - location.hash
+      - document.cookie
+      - document.URL
+      sinks:
+      - res.send
+      - res.write
+      - document.write
+      - insertAdjacentHTML
+      - dangerouslySetInnerHTML
+      sanitizers:
+      - DOMPurify.sanitize
+      - validator.escape
+      - escapeHtml
+      - escape
+      - sanitize
+      patterns: []
+    typescript:
+      sources: *id003
+      sinks:
+      - res.send
+      - res.write
+      - document.write
+      - insertAdjacentHTML
+      - dangerouslySetInnerHTML
+      sanitizers:
+      - DOMPurify.sanitize
+      - validator.escape
+      - escapeHtml
+      - escape
+      - sanitize
+      patterns: []
+- catalogue_id: VULN-TRAV-001
+  cwe_id: CWE-22
+  name: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal / Local File Inclusion')
+  category: Broken Access Control & Path Handling
+  description: Untrusted file path parameters allow reading or writing files outside the intended root.
+  owasp_web: A01:2025
+  owasp_llm: null
+  mitre_cwe_rank: 6
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - open
+      - send_file
+      - send_from_directory
+      - shutil.copy
+      - os.remove
+      - Path.read_text
+      sanitizers:
+      - secure_filename
+      - os.path.basename
+      - commonpath
+      - basename
+      - allowlist
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - readFile
+      - readFileSync
+      - writeFile
+      - writeFileSync
+      - createReadStream
+      - sendFile
+      - unlink
+      sanitizers:
+      - path.basename
+      - sanitizeFilename
+      - sanitize
+      - allowlist
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - readFile
+      - readFileSync
+      - writeFile
+      - writeFileSync
+      - createReadStream
+      - sendFile
+      - unlink
+      sanitizers:
+      - path.basename
+      - sanitizeFilename
+      - sanitize
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-RED-001
+  cwe_id: CWE-601
+  name: URL Redirection to Untrusted Site ('Open Redirect')
+  category: Broken Access Control & Path Handling
+  description: Untrusted URL input in redirection routines redirects users to malicious sites.
+  owasp_web: A01:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 6.1
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+  severity: medium
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - redirect
+      - flask.redirect
+      - RedirectResponse
+      sanitizers:
+      - urlparse
+      - is_safe_url
+      - ALLOWED_DOMAINS
+      - allowlist
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - res.redirect
+      - redirect
+      sanitizers:
+      - isSafeUrl
+      - allowlist
+      - ALLOWED_DOMAINS
+      - validateUrl
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - res.redirect
+      - redirect
+      sanitizers:
+      - isSafeUrl
+      - allowlist
+      - ALLOWED_DOMAINS
+      - validateUrl
+      patterns: []
+- catalogue_id: VULN-ACCESS-001
+  cwe_id: CWE-862
+  name: Missing Authorization on Sensitive Endpoint Decorator
+  category: Broken Access Control & Path Handling
+  description: Sensitive administrative or privileged web routes lack explicit authentication/authorization checks.
+  owasp_web: A01:2025
+  owasp_llm: null
+  mitre_cwe_rank: 4
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-missing-auth-route
+        description: Privileged Flask/FastAPI route missing an auth decorator or dependency guard
+        query: "(decorated_definition\n  (decorator\n    (call\n      function: (attribute\n        attribute: (identifier)\
+          \ @route_method)\n      arguments: (argument_list\n        (string) @route_path)))) @finding\n"
+        match:
+          route_method: ^(route|get|post|put|delete|patch)$
+          route_path: (?i)/(admin|internal|config|billing|users|delete)
+        enclosing_not_match: (?i)(login_required|requires_auth|auth_required|jwt_required|permission_required|roles_required|admin_required|require_admin|require_auth|Depends\s*\([^)]*(auth|user|admin|role|perm|token))
+        message: Privileged route {route_path} lacks an explicit authentication/authorization decorator or dependency guard.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-missing-auth-route
+        description: Privileged Express route handler registered without auth middleware
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @route_method)\n  arguments:\
+          \ (arguments\n    (string) @route_path)) @finding\n"
+        match:
+          route_method: ^(get|post|put|delete|patch|all)$
+          route_path: (?i)/(admin|internal|config|billing|users|delete)
+        check: express_missing_auth_middleware
+        message: Privileged route {route_path} is registered without an authentication/authorization middleware.
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-missing-auth-route
+        description: Privileged Express/TS route handler registered without auth middleware
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @route_method)\n  arguments:\
+          \ (arguments\n    (string) @route_path)) @finding\n"
+        match:
+          route_method: ^(get|post|put|delete|patch|all)$
+          route_path: (?i)/(admin|internal|config|billing|users|delete)
+        check: express_missing_auth_middleware
+        message: Privileged route {route_path} is registered without an authentication/authorization middleware.
+- catalogue_id: VULN-CSRF-001
+  cwe_id: CWE-352
+  name: Cross-Site Request Forgery ('CSRF')
+  category: Broken Access Control & Path Handling
+  description: State-changing HTTP endpoints disable or omit anti-forgery token validation.
+  owasp_web: A01:2025
+  owasp_llm: null
+  mitre_cwe_rank: 3
+  cvss_v31_score: 8.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-django-csrf-exempt
+        description: Django @csrf_exempt decorator disables CSRF protection
+        query: "(decorator\n  (identifier) @dec_name) @finding\n"
+        match:
+          dec_name: ^csrf_exempt$
+        message: CSRF protection is explicitly disabled via @csrf_exempt.
+      - id: py-csrf-config-disabled
+        description: Flask-WTF or Django CSRF protection disabled in configuration
+        query: "(assignment\n  left: (identifier) @key\n  right: (false) @val) @finding\n"
+        match:
+          key: (?i)^(wtf_csrf_enabled|csrf_enabled|csrf_cookie_secure)$
+        message: CSRF protection setting '{key}' is disabled (False).
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-csrf-disabled-option
+        description: CSRF protection explicitly disabled in options object
+        query: "(pair\n  key: [(property_identifier) (string)] @key\n  value: (false) @val) @finding\n"
+        match:
+          key: (?i)^['"]?(csrf|csrfProtection|xsrf)['"]?$
+        message: 'CSRF protection is explicitly disabled ({key}: false).'
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-csrf-disabled-option
+        description: CSRF protection explicitly disabled in options object
+        query: "(pair\n  key: [(property_identifier) (string)] @key\n  value: (false) @val) @finding\n"
+        match:
+          key: (?i)^['"]?(csrf|csrfProtection|xsrf)['"]?$
+        message: 'CSRF protection is explicitly disabled ({key}: false).'
+- catalogue_id: VULN-DESER-001
+  cwe_id: CWE-502
+  name: Deserialization of Untrusted Data
+  category: Software & Data Integrity Failures
+  description: Untrusted serialized byte streams are reconstituted into memory, executing arbitrary code.
+  owasp_web: A08:2025
+  owasp_llm: null
+  mitre_cwe_rank: 15
+  cvss_v31_score: 9.8
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.data
+      - request.get_data
+      - request.files
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      - base64.b64decode
+      sinks:
+      - pickle.loads
+      - pickle.load
+      - _pickle.loads
+      - yaml.load
+      - marshal.loads
+      - shelve.open
+      sanitizers:
+      - yaml.safe_load
+      - json.loads
+      - safe_load
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - unserialize
+      - deserialize
+      - node_serialize.unserialize
+      sanitizers:
+      - JSON.parse
+      - sanitize
+      - validate
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - unserialize
+      - deserialize
+      - node_serialize.unserialize
+      sanitizers:
+      - JSON.parse
+      - sanitize
+      - validate
+      patterns: []
+- catalogue_id: VULN-PROTO-001
+  cwe_id: CWE-1321
+  name: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')
+  category: Software & Data Integrity Failures
+  description: Recursive merging of user-supplied objects in JS/TS modifies Object.prototype.
+  owasp_web: A08:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 7.5
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:H/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    javascript:
+      sources: *id001
+      sinks:
+      - merge
+      - defaultsDeep
+      - Object.assign
+      - extend
+      - deepMerge
+      sanitizers:
+      - Object.freeze
+      - sanitize
+      - allowlist
+      - hasOwnProperty
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - merge
+      - defaultsDeep
+      - Object.assign
+      - extend
+      - deepMerge
+      sanitizers:
+      - Object.freeze
+      - sanitize
+      - allowlist
+      - hasOwnProperty
+      patterns: []
+- catalogue_id: VULN-INTEG-001
+  cwe_id: CWE-915
+  name: Improperly Controlled Modification of Dynamically-Determined Object Attributes ('Mass Assignment')
+  category: Software & Data Integrity Failures
+  description: HTTP parameters are bound directly to internal data models, allowing modification of privileged fields.
+  owasp_web: A08:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 7.5
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - setattr
+      - update
+      - from_dict
+      sanitizers:
+      - model_validate
+      - allowlist
+      - sanitize
+      - validate
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - Object.assign
+      - create
+      - update
+      - findByIdAndUpdate
+      sanitizers:
+      - pick
+      - parse
+      - safeParse
+      - allowlist
+      - sanitize
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - Object.assign
+      - create
+      - update
+      - findByIdAndUpdate
+      sanitizers:
+      - pick
+      - parse
+      - safeParse
+      - allowlist
+      - sanitize
+      patterns: []
+- catalogue_id: VULN-SSRF-001
+  cwe_id: CWE-918
+  name: Server-Side Request Forgery ('SSRF')
+  category: Broken Access Control & Path Handling
+  description: Server-side network fetch routines fetch attacker-supplied URLs without restricting internal addresses.
+  owasp_web: A01:2025
+  owasp_llm: null
+  mitre_cwe_rank: 22
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources: *id002
+      sinks:
+      - requests.get
+      - requests.post
+      - requests.put
+      - requests.request
+      - urlopen
+      - httpx.get
+      - httpx.post
+      - aiohttp.ClientSession
+      sanitizers:
+      - is_private
+      - is_loopback
+      - validate_url
+      - allowlist
+      - ALLOWED_HOSTS
+      patterns: []
+    javascript:
+      sources: *id001
+      sinks:
+      - fetch
+      - axios.get
+      - axios.post
+      - http.get
+      - https.get
+      - got
+      sanitizers:
+      - validateUrl
+      - isAllowedHost
+      - ssrfFilter
+      - allowlist
+      patterns: []
+    typescript:
+      sources: *id001
+      sinks:
+      - fetch
+      - axios.get
+      - axios.post
+      - http.get
+      - https.get
+      - got
+      sanitizers:
+      - validateUrl
+      - isAllowedHost
+      - ssrfFilter
+      - allowlist
+      patterns: []
+- catalogue_id: VULN-SECRET-001
+  cwe_id: CWE-798
+  name: Use of Hard-coded Credentials
+  category: Authentication Failures
+  description: Plaintext API keys, database passwords, or encryption tokens are hard-coded into source files.
+  owasp_web: A07:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 8.9
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-hardcoded-credential-assign
+        description: Hard-coded secret assigned to a credential-like variable name
+        query: "(assignment\n  left: (identifier) @var\n  right: (string) @val) @finding\n"
+        match:
+          var: (?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)
+        not_match:
+          val: ^(["']{1,3}\s*["']{1,3})$
+        message: Hard-coded credential assigned to '{var}'; load secrets from environment variables or a secret manager.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-hardcoded-credential-var
+        description: Hard-coded secret in JS variable declaration
+        query: "(variable_declarator\n  name: (identifier) @var\n  value: (string) @val) @finding\n"
+        match:
+          var: (?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)
+        not_match:
+          val: ^['"]\s*['"]$
+        message: Hard-coded credential assigned to '{var}'; load secrets from process.env or a secret manager.
+      - id: js-hardcoded-credential-pair
+        description: Hard-coded secret in JS object literal
+        query: "(pair\n  key: [(property_identifier) (string)] @var\n  value: (string) @val) @finding\n"
+        match:
+          var: (?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)
+        not_match:
+          val: ^['"]\s*['"]$
+        message: Hard-coded credential in property {var}; load secrets from process.env or a secret manager.
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-hardcoded-credential-var
+        description: Hard-coded secret in TS variable declaration
+        query: "(variable_declarator\n  name: (identifier) @var\n  value: (string) @val) @finding\n"
+        match:
+          var: (?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)
+        not_match:
+          val: ^['"]\s*['"]$
+        message: Hard-coded credential assigned to '{var}'; load secrets from process.env or a secret manager.
+      - id: ts-hardcoded-credential-pair
+        description: Hard-coded secret in TS object literal
+        query: "(pair\n  key: [(property_identifier) (string)] @var\n  value: (string) @val) @finding\n"
+        match:
+          var: (?i)(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|private_?key|jwt_?secret|db_?pass|client_?secret)
+        not_match:
+          val: ^['"]\s*['"]$
+        message: Hard-coded credential in property {var}; load secrets from process.env or a secret manager.
+- catalogue_id: VULN-CRYPTO-001
+  cwe_id: CWE-327
+  name: Broken or Risky Cryptographic Algorithm (Insecure Ciphers & Modes)
+  category: Cryptographic Failures
+  description: Use of cryptographically broken symmetric ciphers (DES, RC4, Blowfish) or insecure block modes (ECB).
+  owasp_web: A04:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 5.9
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N
+  severity: medium
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-weak-cipher-attr
+        description: Use of DES/DES3/ARC4/Blowfish/RC4 or MODE_ECB in Python crypto libraries
+        query: "(attribute\n  attribute: (identifier) @algo) @finding\n"
+        match:
+          algo: ^(DES|DES3|ARC4|Blowfish|RC4|MODE_ECB|ECB)$
+        message: Broken or risky cryptographic primitive '{algo}' detected; use AES-GCM or ChaCha20-Poly1305.
+      - id: py-weak-cipher-call
+        description: Direct invocation of broken cipher classes (DES/ARC4/Blowfish)
+        query: "(call\n  function: (identifier) @algo) @finding\n"
+        match:
+          algo: ^(DES|DES3|ARC4|Blowfish|RC4|ECB)$
+        message: Broken or risky cryptographic primitive '{algo}' detected; use AES-GCM or ChaCha20-Poly1305.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-weak-cipher-createcipher
+        description: Deprecated crypto.createCipher or weak algorithm in createCipheriv
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments\n    (string) @algo)) @finding\n"
+        match:
+          method: ^(createCipher|createCipheriv|createDecipher|createDecipheriv)$
+          algo: (?i)(des|rc4|bf|blowfish|ecb)
+        message: Broken or risky cipher {algo} passed to {method}; use aes-256-gcm.
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-weak-cipher-createcipher
+        description: Deprecated crypto.createCipher or weak algorithm in createCipheriv
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments\n    (string) @algo)) @finding\n"
+        match:
+          method: ^(createCipher|createCipheriv|createDecipher|createDecipheriv)$
+          algo: (?i)(des|rc4|bf|blowfish|ecb)
+        message: Broken or risky cipher {algo} passed to {method}; use aes-256-gcm.
+- catalogue_id: VULN-CRYPTO-002
+  cwe_id: CWE-338
+  name: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)
+  category: Cryptographic Failures
+  description: Use of non-cryptographic PRNGs (Python random, JS Math.random) for security tokens or keys.
+  owasp_web: A04:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 5.3
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+  severity: medium
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-weak-prng-security-context
+        description: Python random.* used in security token/key/session/password context
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)) @finding\n"
+        match:
+          obj: ^random$
+          method: ^(random|randint|randrange|choice|choices|sample|getrandbits)$
+        enclosing_match: (?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|api_key)
+        message: Non-cryptographic PRNG 'random.{method}' used in security context; use Python's 'secrets' module.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-weak-prng-security-context
+        description: Math.random() used in security token/key/session/password context
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)) @finding\n"
+        match:
+          obj: ^Math$
+          method: ^random$
+        enclosing_match: (?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|apiKey)
+        message: Non-cryptographic PRNG 'Math.random()' used in security context; use crypto.randomBytes() or crypto.randomUUID().
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-weak-prng-security-context
+        description: Math.random() used in security token/key/session/password context
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)) @finding\n"
+        match:
+          obj: ^Math$
+          method: ^random$
+        enclosing_match: (?i)(token|secret|key|nonce|otp|salt|csrf|session|reset|password|auth|apiKey)
+        message: Non-cryptographic PRNG 'Math.random()' used in security context; use crypto.randomBytes() or crypto.randomUUID().
+- catalogue_id: VULN-CRYPTO-003
+  cwe_id: CWE-328
+  name: Use of Weak Hash Algorithm
+  category: Cryptographic Failures
+  description: Use of cryptographically broken or collision-prone hash functions (MD5, SHA-1).
+  owasp_web: A04:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 7.5
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-weak-hash-hashlib
+        description: hashlib.md5() or hashlib.sha1()
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)) @finding\n"
+        match:
+          obj: ^hashlib$
+          method: ^(md5|sha1)$
+        message: Weak hash algorithm 'hashlib.{method}' detected; use SHA-256/SHA-3 (or Argon2/bcrypt for passwords).
+      - id: py-weak-hash-hashlib-new
+        description: hashlib.new("md5"|"sha1")
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)\n  arguments:\
+          \ (argument_list\n    (string) @algo)) @finding\n"
+        match:
+          obj: ^hashlib$
+          method: ^new$
+          algo: (?i)^['"]?(md5|sha1|sha-1)['"]?$
+        message: Weak hash algorithm {algo} passed to hashlib.new(); use SHA-256 or stronger.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-weak-hash-createhash
+        description: crypto.createHash('md5'|'sha1')
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments\n    (string) @algo)) @finding\n"
+        match:
+          method: ^createHash$
+          algo: (?i)^['"](md5|sha1|sha-1)['"]$
+        message: Weak hash algorithm {algo} in createHash(); use sha256 or sha512.
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-weak-hash-createhash
+        description: crypto.createHash('md5'|'sha1')
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments\n    (string) @algo)) @finding\n"
+        match:
+          method: ^createHash$
+          algo: (?i)^['"](md5|sha1|sha-1)['"]$
+        message: Weak hash algorithm {algo} in createHash(); use sha256 or sha512.
+- catalogue_id: VULN-AUTH-001
+  cwe_id: CWE-347
+  name: Improper Verification of Cryptographic Signature ('JWT Signature Bypass')
+  category: Cryptographic Failures
+  description: JWT decode/verify functions configured with verify_signature=False or accepting algorithm 'none'.
+  owasp_web: A04:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 9.1
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+  severity: critical
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-jwt-verify-false
+        description: jwt.decode() with verify=False or verify_signature=False or algorithms=['none']
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)\n  arguments:\
+          \ (argument_list) @args) @finding\n"
+        match:
+          obj: ^jwt$
+          method: ^decode$
+          args: (?i)(verify_signature['"]?\s*[:=]\s*False|\bverify\s*=\s*False|['"]none['"])
+        message: JWT signature verification is bypassed in jwt.decode(); always verify signatures with an explicit safe algorithm.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-jwt-decode-unverified
+        description: jwt.decode() used without signature verification
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)) @finding\n"
+        match:
+          obj: ^jwt$
+          method: ^decode$
+        message: jwt.decode() does not verify token signatures; use jwt.verify() with an explicit algorithm allowlist.
+      - id: js-jwt-alg-none
+        description: jwt.verify() allowing algorithm 'none'
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)\n  arguments: (arguments) @args) @finding\n"
+        match:
+          obj: ^jwt$
+          method: ^verify$
+          args: (?i)['"]none['"]
+        message: JWT verification allows algorithm 'none'; specify an explicit strong algorithm (e.g., HS256, RS256).
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-jwt-decode-unverified
+        description: jwt.decode() used without signature verification
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)) @finding\n"
+        match:
+          obj: ^jwt$
+          method: ^decode$
+        message: jwt.decode() does not verify token signatures; use jwt.verify() with an explicit algorithm allowlist.
+      - id: ts-jwt-alg-none
+        description: jwt.verify() allowing algorithm 'none'
+        query: "(call_expression\n  function: (member_expression\n    object: (identifier) @obj\n    property: (property_identifier)\
+          \ @method)\n  arguments: (arguments) @args) @finding\n"
+        match:
+          obj: ^jwt$
+          method: ^verify$
+          args: (?i)['"]none['"]
+        message: JWT verification allows algorithm 'none'; specify an explicit strong algorithm (e.g., HS256, RS256).
+- catalogue_id: VULN-CONFIG-001
+  cwe_id: CWE-209
+  name: Generation of Error Message Containing Sensitive Information / Debug Mode Active
+  category: Mishandling of Exceptional Conditions
+  description: Web framework debug flags (DEBUG=True) or unhandled exception handlers expose stack traces.
+  owasp_web: A10:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 5.3
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+  severity: medium
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-debug-flag-true
+        description: DEBUG = True in Python settings/config
+        query: "(assignment\n  left: (identifier) @var\n  right: (true) @val) @finding\n"
+        match:
+          var: ^DEBUG$
+        message: Debug mode is enabled (DEBUG = True); disable debug mode in production to avoid exposing stack traces.
+      - id: py-debug-kwarg-true
+        description: app.run(debug=True) or FastAPI(debug=True)
+        query: "(keyword_argument\n  name: (identifier) @kw\n  value: (true) @val) @finding\n"
+        match:
+          kw: ^debug$
+        message: Framework debug mode is enabled (debug=True); disable it in production.
+      - id: py-traceback-format-exc
+        description: Exposing traceback.format_exc() to callers
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)) @finding\n"
+        match:
+          obj: ^traceback$
+          method: ^format_exc$
+        message: Verbose stack trace via traceback.format_exc() may leak internal details; log internally and return a generic
+          error.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-error-stack-response
+        description: Sending err.stack in HTTP response
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments) @args) @finding\n"
+        match:
+          method: ^(send|json|end)$
+          args: \b(err|error|e)\.stack\b
+        message: Verbose error stack trace exposed in HTTP response ({method}); log internally and return a generic message.
+      - id: js-debug-true-option
+        description: 'debug: true in server/framework configuration'
+        query: "(pair\n  key: [(property_identifier) (string)] @key\n  value: (true) @val) @finding\n"
+        match:
+          key: ^['"]?debug['"]?$
+        message: 'Debug mode is enabled (debug: true); disable in production.'
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-error-stack-response
+        description: Sending err.stack in HTTP response
+        query: "(call_expression\n  function: (member_expression\n    property: (property_identifier) @method)\n  arguments:\
+          \ (arguments) @args) @finding\n"
+        match:
+          method: ^(send|json|end)$
+          args: \b(err|error|e)\.stack\b
+        message: Verbose error stack trace exposed in HTTP response ({method}); log internally and return a generic message.
+      - id: ts-debug-true-option
+        description: 'debug: true in server/framework configuration'
+        query: "(pair\n  key: [(property_identifier) (string)] @key\n  value: (true) @val) @finding\n"
+        match:
+          key: ^['"]?debug['"]?$
+        message: 'Debug mode is enabled (debug: true); disable in production.'
+- catalogue_id: VULN-DOS-001
+  cwe_id: CWE-1333
+  name: Regular Expression Denial of Service (ReDoS)
+  category: Security Misconfiguration
+  description: Vulnerable regular expressions with nested quantifiers cause exponential catastrophic backtracking.
+  owasp_web: A02:2025
+  owasp_llm: null
+  mitre_cwe_rank: null
+  cvss_v31_score: 7.5
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H
+  severity: high
+  detection_mode: pattern
+  status: active
+  languages:
+    python:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: py-redos-re-call
+        description: Python re.compile/match/search/findall with nested quantifiers
+        query: "(call\n  function: (attribute\n    object: (identifier) @obj\n    attribute: (identifier) @method)\n  arguments:\
+          \ (argument_list\n    (string) @regex_pattern)) @finding\n"
+        match:
+          obj: ^re$
+          method: ^(compile|match|search|fullmatch|findall|finditer|sub)$
+        check: redos_nested_quantifier
+        message: Potentially catastrophic backtracking (ReDoS) in regex {regex_pattern}; eliminate nested quantifiers.
+    javascript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: js-redos-regex-literal
+        description: JavaScript regex literal with nested quantifiers
+        query: "(regex\n  pattern: (regex_pattern) @regex_pattern) @finding\n"
+        check: redos_nested_quantifier
+        message: Potentially catastrophic backtracking (ReDoS) in regex /{regex_pattern}/; eliminate nested quantifiers.
+      - id: js-redos-new-regexp
+        description: JavaScript new RegExp(...) with nested quantifiers
+        query: "(new_expression\n  constructor: (identifier) @ctor\n  arguments: (arguments\n    (string) @regex_pattern))\
+          \ @finding\n"
+        match:
+          ctor: ^RegExp$
+        check: redos_nested_quantifier
+        message: Potentially catastrophic backtracking (ReDoS) in RegExp({regex_pattern}); eliminate nested quantifiers.
+    typescript:
+      sources: []
+      sinks: []
+      sanitizers: []
+      patterns:
+      - id: ts-redos-regex-literal
+        description: TypeScript regex literal with nested quantifiers
+        query: "(regex\n  pattern: (regex_pattern) @regex_pattern) @finding\n"
+        check: redos_nested_quantifier
+        message: Potentially catastrophic backtracking (ReDoS) in regex /{regex_pattern}/; eliminate nested quantifiers.
+      - id: ts-redos-new-regexp
+        description: TypeScript new RegExp(...) with nested quantifiers
+        query: "(new_expression\n  constructor: (identifier) @ctor\n  arguments: (arguments\n    (string) @regex_pattern))\
+          \ @finding\n"
+        match:
+          ctor: ^RegExp$
+        check: redos_nested_quantifier
+        message: Potentially catastrophic backtracking (ReDoS) in RegExp({regex_pattern}); eliminate nested quantifiers.
+- catalogue_id: VULN-LLM-001
+  cwe_id: CWE-1427
+  name: Direct and Indirect Prompt Injection
+  category: Injection
+  description: Adversarial user input or retrieved RAG data overrides system instructions in LLM pipelines.
+  owasp_web: A05:2025
+  owasp_llm: LLM01:2025
+  mitre_cwe_rank: null
+  cvss_v31_score: 8.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - request.args
+      - request.form
+      - request.json
+      - request.values
+      - request.get_json
+      - request.data
+      - request.get_data
+      - request.files
+      - request.GET
+      - request.POST
+      - request.query_params
+      - request.body
+      - input
+      - ticket.description
+      - user_prompt
+      - user_message
+      - query
+      sinks:
+      - completions.create
+      - chat.completions.create
+      - llm.invoke
+      - agent.invoke
+      - generate_content
+      - messages.create
+      sanitizers:
+      - validate_prompt
+      - sanitize_prompt
+      - guardrail
+      - detect_injection
+      - allowlist
+      patterns: []
+    javascript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - req.body.userNotes
+      - req.body.message
+      - req.body.prompt
+      - req.query.prompt
+      sinks:
+      - completions.create
+      - generateText
+      - streamText
+      - llm.invoke
+      - messages.create
+      sanitizers:
+      - validatePrompt
+      - sanitizePrompt
+      - guardrail
+      - zod.parse
+      - safeParse
+      patterns: []
+    typescript:
+      sources:
+      - req.query
+      - req.body
+      - req.params
+      - req.headers
+      - req.files
+      - request.query
+      - request.body
+      - request.params
+      - URLSearchParams
+      - req.body.userNotes
+      - req.body.message
+      - req.body.prompt
+      - req.query.prompt
+      sinks:
+      - completions.create
+      - generateText
+      - streamText
+      - llm.invoke
+      - messages.create
+      sanitizers:
+      - validatePrompt
+      - sanitizePrompt
+      - guardrail
+      - zod.parse
+      - safeParse
+      patterns: []
+- catalogue_id: VULN-LLM-002
+  cwe_id: CWE-200
+  name: Sensitive Information Disclosure (LLM Context Window Leakage / RAG Cross-Tenant Exposure)
+  category: Broken Access Control & Path Handling
+  description: Environment secrets, API tokens, or private user data are inadvertently included in LLM context windows or
+    logs.
+  owasp_web: A01:2025
+  owasp_llm: LLM02:2025
+  mitre_cwe_rank: 20
+  cvss_v31_score: 7.5
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+  severity: high
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - os.environ
+      - os.getenv
+      - similarity_search
+      - vectorstore.search
+      - DB_PASSWORD
+      - API_KEY
+      - SECRET_KEY
+      sinks:
+      - completions.create
+      - llm.invoke
+      - generate_content
+      - messages.create
+      - logger.info
+      - print
+      sanitizers:
+      - redact
+      - mask_pii
+      - anonymize
+      - presidio
+      - sanitize
+      - filter
+      patterns: []
+    javascript:
+      sources:
+      - process.env
+      - index.query
+      - vectorStore.similaritySearch
+      - DB_CONNECTION_STRING
+      - ADMIN_TOKEN
+      sinks:
+      - completions.create
+      - generateText
+      - streamText
+      - llm.invoke
+      - console.log
+      sanitizers:
+      - redact
+      - maskPii
+      - anonymize
+      - sanitize
+      - filter
+      patterns: []
+    typescript:
+      sources:
+      - process.env
+      - index.query
+      - vectorStore.similaritySearch
+      - DB_CONNECTION_STRING
+      - ADMIN_TOKEN
+      sinks:
+      - completions.create
+      - generateText
+      - streamText
+      - llm.invoke
+      - console.log
+      sanitizers:
+      - redact
+      - maskPii
+      - anonymize
+      - sanitize
+      - filter
+      patterns: []
+- catalogue_id: VULN-LLM-005
+  cwe_id: CWE-1426
+  name: Improper Output Handling (Unvalidated Downstream Execution of LLM Output)
+  category: Injection
+  description: Raw LLM completions are piped directly to sensitive downstream sinks without validation.
+  owasp_web: A05:2025
+  owasp_llm: LLM05:2025
+  mitre_cwe_rank: null
+  cvss_v31_score: 9.6
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  severity: critical
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - response.choices
+      - message.content
+      - llm_output
+      - completion.content
+      - agent_output
+      sinks:
+      - execute
+      - executescript
+      - os.system
+      - subprocess.run
+      - eval
+      - exec
+      sanitizers:
+      - model_validate
+      - pydantic
+      - parse
+      - ast.literal_eval
+      - shlex.quote
+      - sanitize
+      patterns: []
+    javascript:
+      sources:
+      - completion.choices
+      - message.content
+      - llmResult.text
+      - llmOutput
+      - llmCommand
+      sinks:
+      - exec
+      - execSync
+      - db.query
+      - eval
+      - res.send
+      sanitizers:
+      - safeParse
+      - parse
+      - DOMPurify.sanitize
+      - execFile
+      - sanitize
+      patterns: []
+    typescript:
+      sources:
+      - completion.choices
+      - message.content
+      - llmResult.text
+      - llmOutput
+      - llmCommand
+      sinks:
+      - exec
+      - execSync
+      - db.query
+      - eval
+      - res.send
+      sanitizers:
+      - safeParse
+      - parse
+      - DOMPurify.sanitize
+      - execFile
+      - sanitize
+      patterns: []
+- catalogue_id: VULN-LLM-007
+  cwe_id: CWE-200
+  name: System Prompt Leakage
+  category: Broken Access Control & Path Handling
+  description: Prompt extraction techniques or unprotected endpoints reveal proprietary system prompts and guardrails.
+  owasp_web: A01:2025
+  owasp_llm: LLM07:2025
+  mitre_cwe_rank: 20
+  cvss_v31_score: 5.3
+  cvss_v31_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+  severity: medium
+  detection_mode: taint
+  status: active
+  languages:
+    python:
+      sources:
+      - SYSTEM_PROMPT
+      - PROPRIETARY_SYSTEM_PROMPT
+      - system_prompt
+      - developer_prompt
+      sinks:
+      - jsonify
+      - JSONResponse
+      - return_response
+      - send_response
+      - print
+      sanitizers:
+      - filter_prompt_leak
+      - redact
+      - SequenceMatcher
+      - sanitize
+      patterns: []
+    javascript:
+      sources:
+      - SYSTEM_PROMPT
+      - systemPrompt
+      - developerPrompt
+      sinks:
+      - res.json
+      - res.send
+      - console.log
+      sanitizers:
+      - containsLeakedPrompt
+      - filterPromptLeak
+      - redact
+      - sanitize
+      patterns: []
+    typescript:
+      sources:
+      - SYSTEM_PROMPT
+      - systemPrompt
+      - developerPrompt
+      sinks:
+      - res.json
+      - res.send
+      - console.log
+      sanitizers:
+      - containsLeakedPrompt
+      - filterPromptLeak
+      - redact
+      - sanitize
+      patterns: []

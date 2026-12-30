@@ -11,7 +11,8 @@ export interface DashboardHandlers {
     filePath: string,
     startLine: number,
     endLine: number,
-    patchedCode: string
+    patchedCode: string,
+    patchedFull?: string
   ) => Promise<void>;
   onOpenDiffPreview: (
     uri: string,
@@ -21,7 +22,8 @@ export interface DashboardHandlers {
     patchedCode: string,
     label: string,
     targetId: string,
-    optionNumber: number
+    optionNumber: number,
+    patchedFull?: string
   ) => Promise<void>;
   onSyncDiffPreview: (
     uri: string,
@@ -31,7 +33,8 @@ export interface DashboardHandlers {
     patchedCode: string,
     label: string,
     targetId: string,
-    optionNumber: number
+    optionNumber: number,
+    patchedFull?: string
   ) => Promise<void>;
   onDiscardDiffPreview: (targetId: string) => Promise<void>;
   onCancelActive: (cancelId: string) => Promise<void>;
@@ -100,7 +103,8 @@ export class CodeDEEDashboardPanel {
             msg.filePath,
             msg.startLine,
             msg.endLine,
-            msg.patchedCode
+            msg.patchedCode,
+            msg.patchedFull
           );
           break;
         case 'openDiff':
@@ -112,7 +116,8 @@ export class CodeDEEDashboardPanel {
             msg.patchedCode,
             msg.label,
             msg.targetId || '',
-            msg.optionNumber || 1
+            msg.optionNumber || 1,
+            msg.patchedFull
           );
           break;
         case 'syncDiff':
@@ -124,7 +129,8 @@ export class CodeDEEDashboardPanel {
             msg.patchedCode,
             msg.label,
             msg.targetId || '',
-            msg.optionNumber || 1
+            msg.optionNumber || 1,
+            msg.patchedFull
           );
           break;
         case 'discardDiff':
@@ -842,6 +848,7 @@ export class CodeDEEDashboardPanel {
         startLine: res.start_line,
         endLine: res.end_line,
         patchedCode: opt.patched_code,
+        patchedFull: opt.patched_full,
         label: opt.label,
         targetId,
         optionNumber: idx + 1,
@@ -868,6 +875,7 @@ export class CodeDEEDashboardPanel {
       startLine: res.start_line,
       endLine: res.end_line,
       patchedCode: opt.patched_code,
+      patchedFull: opt.patched_full,
     });
     delete state.patchResults[targetId];
   }
@@ -886,6 +894,7 @@ export class CodeDEEDashboardPanel {
       startLine: res.start_line,
       endLine: res.end_line,
       patchedCode: opt.patched_code,
+      patchedFull: opt.patched_full,
       label: opt.label,
       targetId,
       optionNumber: selIdx + 1,
@@ -975,10 +984,15 @@ export class CodeDEEDashboardPanel {
     ).join('') +
       '<span style="margin-left:auto;color:var(--muted)">' + esc(activeOpt.latency_ms) + ' ms</span>';
 
+    const addedImpHtml = (activeOpt.added_imports && activeOpt.added_imports.length)
+      ? '<p class="patch-summary" style="color:var(--diff-add-fg)">+ Auto-added imports: <code>' + activeOpt.added_imports.map(esc).join(', ') + '</code></p>'
+      : '';
+
     return '<div class="section">' +
       '<div class="section-label"><span>Verified Patch Options (' + opts.length + ' passed G1/G2/G3)</span></div>' +
       '<div class="patch-tabs">' + tabsHtml + '</div>' +
       '<p class="patch-summary">' + esc(activeOpt.summary) + '</p>' +
+      addedImpHtml +
       '<div class="gate-strip">' + gatesHtml + '</div>' +
       '<div class="diff-view">' + renderDiffHtml(activeOpt.unified_diff) + '</div>' +
       '<div class="patch-footer">' +

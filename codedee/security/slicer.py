@@ -6,10 +6,94 @@ functions involved in the taint path — ready for Module 5 LLM review.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 from .graphs import FileGraph, WorkspaceGraph
 from .pattern_scanner import Finding
+
+_PY_IMPORT_RE = re.compile(r"^(?:import\s+\S|from\s+\S+\s+import\s+\S)")
+_JS_IMPORT_RE = re.compile(
+    r"^(?:import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['\"]|export\s+.*?\s+from\s+['\"]|(?:const|let|var)\s+.*?=\s*require\s*\()"
+)
+
+
+def extract_import_lines(source_text: str, language: str) -> list[str]:
+    """Return top-level import lines present in `source_text` (in file order)."""
+    is_python = language.lower() == "python"
+    pattern = _PY_IMPORT_RE if is_python else _JS_IMPORT_RE
+    imports: list[str] = []
+    for raw in source_text.splitlines():
+        if raw != raw.lstrip():
+            continue  # top-level only
+        stripped = raw.strip()
+        if pattern.match(stripped):
+            imports.append(stripped)
+    return imports
+
+
+def insert_missing_imports(
+    source_text: str,
+    language: str,
+    required_imports: list[str],
+) -> tuple[str, list[str]]:
+    """Insert any missing import statements near the top of `source_text`.
+
+    Returns `(updated_source, actually_added_imports)`.
+    """
+    existing = {line.strip().rstrip(";") for line in extract_import_lines(source_text, language)}
+    to_add: list[str] = []
+    for imp in required_imports:
+        clean = imp.strip()
+        if not clean:
+            continue
+        norm = clean.rstrip(";")
+        if norm in existing:
+            continue
+        existing.add(norm)
+        to_add.append(clean)
+
+    if not to_add:
+        return source_text, []
+
+    lines = source_text.splitlines()
+    is_python = language.lower() == "python"
+    pattern = _PY_IMPORT_RE if is_python else _JS_IMPORT_RE
+
+    # Find the line right after the last top-level import, or after shebang/docstring/comments
+    last_import_idx = -1
+    for i, raw in enumerate(lines):
+        if raw == raw.lstrip() and pattern.match(raw.strip()):
+            last_import_idx = i
+
+    if last_import_idx >= 0:
+        insert_at = last_import_idx + 1
+    else:
+        insert_at = 0
+        # Skip shebang / encoding / comment header
+        while insert_at < len(lines) and (
+            lines[insert_at].startswith("#")
+            or lines[insert_at].startswith("//")
+            or lines[insert_at].strip() == ""
+        ):
+            insert_at += 1
+        # Skip Python module docstring if present at top of file
+        if is_python and insert_at < len(lines):
+            first = lines[insert_at].lstrip()
+            for q in ('"""', "'''"):
+                if first.startswith(q):
+                    if first.count(q) >= 2 and len(first) > len(q) * 2:
+                        insert_at += 1
+                    else:
+                        insert_at += 1
+                        while insert_at < len(lines) and q not in lines[insert_at]:
+                            insert_at += 1
+                        insert_at += 1
+                    break
+
+    merged = lines[:insert_at] + to_add + lines[insert_at:]
+    trailing = "\n" if source_text.endswith("\n") else ""
+    return "\n".join(merged) + trailing, to_add
 
 
 def _numbered_lines(
@@ -72,10 +156,16 @@ def slice_finding(finding: Finding, wg: WorkspaceGraph) -> str:
         add_marker(finding.file_path, finding.start_line, "finding")
 
     blocks: list[str] = []
+    seen_import_files: set[str] = set()
     for file_path, start, end, label in region_order:
         fg = wg.files.get(file_path)
         if fg is None:
             continue
+        if file_path not in seen_import_files:
+            seen_import_files.add(file_path)
+            imports = extract_import_lines(fg.source_text, fg.language)
+            if imports:
+                blocks.append(f"--- {file_path} :: imports ---\n" + "\n".join(imports))
         header = f"--- {file_path} :: {label} (lines {start}-{end}) ---"
         body = _numbered_lines(fg.source_text, start, end, regions[(file_path, start, end, label)], comment_prefix)
         blocks.append("\n".join([header, *body]))

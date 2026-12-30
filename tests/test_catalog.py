@@ -41,7 +41,7 @@ def test_cwe_200_split_into_llm02_and_llm07():
 
 def test_prototype_pollution_js_ts_only():
     cat = load_catalog()
-    proto = cat.by_catalogue_id["VULN-INT-002"]
+    proto = cat.by_catalogue_id["VULN-PROTO-001"]
     assert proto.cwe_id == "CWE-1321"
     assert not proto.supports_language("python")
     assert proto.supports_language("javascript")
@@ -51,10 +51,11 @@ def test_prototype_pollution_js_ts_only():
 def test_active_vs_placeholder_partition():
     cat = load_catalog()
     active = [r for r in cat.rules if r.is_active]
-    placeholders = [r for r in cat.rules if not r.is_active]
-    assert {r.cwe_id for r in active} == EXPECTED_PATTERN_CWES | {"CWE-89"}
-    assert len(placeholders) == 17
-    assert all(r.detection_mode == "taint" for r in placeholders)
+    pattern_rules = [r for r in active if r.detection_mode == "pattern"]
+    taint_rules = [r for r in active if r.detection_mode == "taint"]
+    assert len(active) == 28
+    assert {r.cwe_id for r in pattern_rules} == EXPECTED_PATTERN_CWES
+    assert len(taint_rules) == 18
 
 
 def test_all_tree_sitter_queries_compile_cleanly():
