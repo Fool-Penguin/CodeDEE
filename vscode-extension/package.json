@@ -1,0 +1,151 @@
+{
+  "name": "codedee",
+  "displayName": "CodeDEE — Neuro-Symbolic Maintainability & Security",
+  "description": "Local neuro-symbolic code maintainability (ISO/IEC 25010) and web/LLM security analysis with 3-gate verified auto-fix.",
+  "version": "0.1.0",
+  "publisher": "codedee-team",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:python",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onView:codedee.sidebar"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codedee-panel",
+          "title": "CodeDEE",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "codedee-panel": [
+        {
+          "type": "webview",
+          "id": "codedee.sidebar",
+          "name": "CodeDEE Inspector"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "codedee.openDashboard",
+        "title": "CodeDEE: Open Dashboard Tab",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "codedee.refreshSidebar",
+        "title": "CodeDEE: Refresh Active File Report"
+      },
+      {
+        "command": "codedee.checkHealth",
+        "title": "CodeDEE: Check Local LLM Health"
+      },
+      {
+        "command": "codedee.reviewFinding",
+        "title": "CodeDEE: Review Finding with Local LLM"
+      },
+      {
+        "command": "codedee.synthesizePatch",
+        "title": "CodeDEE: Generate Verified Patch"
+      },
+      {
+        "command": "codedee.ignoreFinding",
+        "title": "CodeDEE: Ignore Finding"
+      },
+      {
+        "command": "codedee.applyActiveDiffPatch",
+        "title": "CodeDEE: Apply Selected Patch",
+        "icon": "$(check)"
+      },
+      {
+        "command": "codedee.discardActiveDiffPatch",
+        "title": "CodeDEE: Discard Patch Preview",
+        "icon": "$(close)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "codedee.applyActiveDiffPatch",
+          "when": "resourceScheme == codedee-patch",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codedee.discardActiveDiffPatch",
+          "when": "resourceScheme == codedee-patch",
+          "group": "navigation@2"
+        },
+        {
+          "command": "codedee.openDashboard",
+          "when": "editorLangId == python || editorLangId == javascript || editorLangId == javascriptreact || editorLangId == typescript || editorLangId == typescriptreact",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeDEE",
+      "properties": {
+        "codedee.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to Python interpreter with CodeDEE dependencies installed (auto-detects workspace .venv if empty)."
+        },
+        "codedee.llm.provider": {
+          "type": "string",
+          "enum": ["ollama", "lmstudio"],
+          "default": "ollama",
+          "description": "Local LLM server provider (100% localhost-only)."
+        },
+        "codedee.llm.url": {
+          "type": "string",
+          "default": "",
+          "description": "Optional custom localhost URL (e.g., http://localhost:11434 or http://localhost:1234). Non-localhost URLs are hard-blocked."
+        },
+        "codedee.llm.model": {
+          "type": "string",
+          "default": "qwen2.5-coder:7b",
+          "description": "Local model identifier served by Ollama or LM Studio."
+        },
+        "codedee.llm.promptMode": {
+          "type": "string",
+          "enum": ["zero-shot", "one-shot", "few-shot", "cot"],
+          "default": "zero-shot",
+          "description": "Neural Oracle prompting mode for click-triggered security review."
+        },
+        "codedee.security.maxHops": {
+          "type": "number",
+          "default": 4,
+          "minimum": 0,
+          "maximum": 8,
+          "description": "Maximum inter-procedural / cross-file call hops for symbolic taint tracking."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.6.3"
+  }
+}

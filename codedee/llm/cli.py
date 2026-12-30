@@ -34,6 +34,36 @@ def cmd_index(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_inspect_kb(args: argparse.Namespace) -> int:
+    kb = SecurityKnowledgeBase(persist_dir=args.persist_dir, kb_dir=args.kb_dir)
+    kb.ensure_loaded()
+    cards = list(kb._cards.values())
+    if args.language:
+        cards = [c for c in cards if c.language == args.language.lower()]
+    if args.cwe:
+        cards = [c for c in cards if c.cwe_id.upper() == args.cwe.upper()]
+    cards.sort(key=lambda c: (c.cwe_id, c.language, c.catalogue_id))
+
+    print(f"KB Backend: {kb.backend}")
+    print(f"Total shown: {len(cards)} / {kb.count()} cards")
+    print("=" * 72)
+    for c in cards:
+        has_ex = "YES" if c.vulnerable_example else "NO (definition-only)"
+        print(f"{c.kb_id:28s} | {c.cwe_id:8s} | {c.language:10s} | example={has_ex}")
+        if args.verbose:
+            print(f"  Name      : {c.cwe_name}")
+            print(f"  OWASP     : {c.owasp_category}")
+            print(f"  Sources   : {c.source_pattern[:160]}")
+            print(f"  Sinks     : {c.sink_pattern[:160]}")
+            print(f"  Sanitizers: {c.sanitizer_pattern[:160]}")
+            if c.vulnerable_example:
+                print(f"  Vuln Ex   : {c.vulnerable_example[:200].replace(chr(10), ' ')}")
+            if c.fixed_example:
+                print(f"  Fixed Ex  : {c.fixed_example[:200].replace(chr(10), ' ')}")
+            print("-" * 72)
+    return 0
+
+
 def cmd_retrieve(args: argparse.Namespace) -> int:
     kb = SecurityKnowledgeBase(persist_dir=args.persist_dir, kb_dir=args.kb_dir)
     kb.ensure_loaded()
@@ -142,6 +172,12 @@ def main(argv: list[str] | None = None) -> int:
     p_idx = sub.add_parser("index", help="Build/rebuild local ChromaDB D2 store (T-20)")
     p_idx.add_argument("--reset", action="store_true", help="Clear existing collection before indexing")
     p_idx.set_defaults(func=cmd_index)
+
+    p_ins = sub.add_parser("inspect-kb", help="Browse cards stored in local ChromaDB SQLite (T-20)")
+    p_ins.add_argument("--language", default=None, help="Filter by python|javascript|typescript")
+    p_ins.add_argument("--cwe", default=None, help="Filter by CWE ID (e.g. CWE-89)")
+    p_ins.add_argument("--verbose", "-v", action="store_true", help="Show sources, sinks, sanitizers & examples")
+    p_ins.set_defaults(func=cmd_inspect_kb)
 
     p_ret = sub.add_parser("retrieve", help="Run language-filtered hybrid Top-K retrieval (T-21)")
     p_ret.add_argument("target", help="File or folder to scan and retrieve D2 cards for")

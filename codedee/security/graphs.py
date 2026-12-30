@@ -11,29 +11,27 @@ Design goals:
 """
 from __future__ import annotations
 
+import json
+import subprocess
+from collections import Counter
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 from tree_sitter import Node
 from tree_sitter_language_pack import get_parser
 
+from .exclusions import (
+    CONFIG_FILE_RE,
+    MAX_BYTES,
+    PY_ROOT_MARKER_RE,
+    content_exclusion_reason,
+    path_exclusion_reason,
+)
 from .pattern_scanner import EXT_TO_GRAMMAR, EXT_TO_LANGUAGE, detect_language
 
-EXCLUDED_DIRS = {
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "__pycache__",
-    ".pytest_cache",
-    "dist",
-    "build",
-    ".next",
-    "coverage",
-    "vendor",
-    "migrations",
-}
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_RESOLVE_IMPORTS_MJS = _REPO_ROOT / "scripts" / "resolve_imports.mjs"
 
 PY_FUNC_TYPES = {"function_definition"}
 JS_FUNC_TYPES = {
@@ -145,6 +143,10 @@ class WorkspaceGraph:
     files: dict[str, FileGraph] = field(default_factory=dict)
     import_edges: dict[str, set[str]] = field(default_factory=dict)
     call_edges: list[dict[str, object]] = field(default_factory=list)
+    all_paths: list[str] = field(default_factory=list)
+    config_texts: dict[str, str] = field(default_factory=dict)
+    py_roots: list[str] = field(default_factory=list)
+    excluded_counts: dict[str, int] = field(default_factory=dict)
 
 
 def _text(node: Node | None) -> str:
@@ -544,105 +546,147 @@ def build_file_graph(file_path: str, source: bytes | str) -> FileGraph | None:
     return fg
 
 
-def _resolve_import_target(
-    from_rel: str,
-    spec: str,
-    language: str,
-    known_files: set[str],
-) -> str | None:
-    """Resolve an internal project import specifier to a relative workspace file path."""
-    from_dir = Path(from_rel).parent
+def _parent_posix(path: str) -> str:
+    return path.rsplit("/", 1)[0] if "/" in path else ""
 
-    if language == "python":
+
+def _discover_python_roots(all_paths: list[str], py_paths: set[str]) -> list[str]:
+    """Discover Python import roots (repo root, dirs with pyproject/setup/manage/requirements, and src/)."""
+    roots = {""}
+    for p in all_paths:
+        if path_exclusion_reason(p):
+            continue
+        if PY_ROOT_MARKER_RE.search(p):
+            roots.add(_parent_posix(p))
+        elif PurePosixPath(p).name in ("wsgi.py", "asgi.py"):
+            d = _parent_posix(p)
+            roots.add(_parent_posix(d) if f"{d}/__init__.py".lstrip("/") in py_paths else d)
+    src_roots = {
+        f"{r}/src".lstrip("/")
+        for r in roots
+        if any(p.startswith(f"{r}/src/".lstrip("/")) for p in py_paths)
+    }
+    return sorted(roots | src_roots)
+
+
+def _resolve_python_imports_for_file(
+    from_rel: str,
+    imports: list[tuple[str, list[str]]],
+    py_paths: set[str],
+    roots: list[str],
+) -> set[str]:
+    """Resolve internal Python imports for one file across discovered project roots."""
+    def module_file(base: str, dotted: str) -> str | None:
+        rel = "/".join(x for x in [base, *dotted.split(".")] if x)
+        cands = (f"{rel}.py", f"{rel}/__init__.py") if dotted else (f"{rel}/__init__.py".lstrip("/"),)
+        return next((c for c in cands if c in py_paths), None)
+
+    here = _parent_posix(from_rel)
+    ancestors = sorted(
+        (r for r in roots if r == "" or from_rel.startswith(r + "/")),
+        key=lambda r: (-r.count("/") - bool(r), r),
+    )
+    others = [r for r in roots if r not in ancestors]
+    above: list[str] = []
+    d = here
+    while d:
+        d = _parent_posix(d)
+        above.append(d)
+    abs_bases = list(dict.fromkeys(ancestors + others + [here] + above))
+
+    targets: set[str] = set()
+    for spec, names in imports:
         dots = len(spec) - len(spec.lstrip("."))
         mod = spec.lstrip(".")
-        base = from_dir
-        for _ in range(max(0, dots - 1)):
-            base = base.parent
-        rel_parts = mod.split(".") if mod else []
-        candidates: list[Path] = []
         if dots:
-            candidates.append(base.joinpath(*rel_parts))
+            base = here
+            for _ in range(dots - 1):
+                base = _parent_posix(base)
+            bases = [base]
         else:
-            candidates.append(from_dir.joinpath(*rel_parts))
-            candidates.append(Path(*rel_parts))
-        for cand in candidates:
-            for suffix in (".py", "/__init__.py"):
-                key = (cand.as_posix().rstrip("/") + suffix).lstrip("./")
-                if key in known_files:
-                    return key
-        return None
+            bases = abs_bases
+        for base in bases:
+            found = {
+                f
+                for f in (module_file(base, f"{mod}.{n}" if mod else n) for n in names)
+                if f
+            }
+            if len(found) < len(names) or not names:
+                pkg = module_file(base, mod)
+                if pkg:
+                    found.add(pkg)
+            if found:
+                targets |= found
+                break
+    targets.discard(from_rel)
+    return targets
 
-    # JS / TS relative import resolution
-    if spec.startswith("."):
-        joined = (from_dir / spec).as_posix()
-        # Normalize `..` segments
-        norm = Path(joined)
-        parts: list[str] = []
-        for part in norm.parts:
-            if part == "..":
-                if parts:
-                    parts.pop()
-            elif part != ".":
-                parts.append(part)
-        base_str = "/".join(parts)
-        if base_str in known_files:
-            return base_str
-        for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
-            if base_str + ext in known_files:
-                return base_str + ext
-            if f"{base_str}/index{ext}" in known_files:
-                return f"{base_str}/index{ext}"
+
+def _resolve_js_ts_relative(from_rel: str, spec: str, known_files: set[str]) -> str | None:
+    """Fast pure-Python fallback for relative JS/TS imports."""
+    if not spec.startswith("."):
+        return None
+    from_dir = Path(from_rel).parent
+    joined = (from_dir / spec).as_posix()
+    parts: list[str] = []
+    for part in Path(joined).parts:
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part != ".":
+            parts.append(part)
+    base_str = "/".join(parts)
+    if base_str in known_files:
+        return base_str
+    for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+        if base_str + ext in known_files:
+            return base_str + ext
+        if f"{base_str}/index{ext}" in known_files:
+            return f"{base_str}/index{ext}"
     return None
 
 
-def _iter_source_files(root: Path) -> list[Path]:
-    if root.is_file():
-        return [root] if root.suffix.lower() in EXT_TO_LANGUAGE else []
-    files: list[Path] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in EXCLUDED_DIRS or part.startswith(".") for part in path.relative_to(root).parts[:-1]):
-            continue
-        if path.suffix.lower() in EXT_TO_LANGUAGE:
-            files.append(path)
-    return files
+def _resolve_js_ts_via_node(
+    all_paths: list[str],
+    config_texts: dict[str, str],
+    queries: list[list[str]],
+) -> list[str | None] | None:
+    """Resolve JS/TS imports via `scripts/resolve_imports.mjs` (tsconfig paths, aliases, workspaces)."""
+    if not queries or not _RESOLVE_IMPORTS_MJS.exists():
+        return None
+    clean_configs = {
+        p: t
+        for p, t in config_texts.items()
+        if not (p.endswith("package.json") and path_exclusion_reason(p))
+    }
+    payload = json.dumps({"paths": all_paths, "configs": clean_configs, "queries": queries})
+    try:
+        proc = subprocess.run(
+            ["node", str(_RESOLVE_IMPORTS_MJS)],
+            input=payload.encode("utf-8"),
+            capture_output=True,
+            check=True,
+            cwd=str(_REPO_ROOT),
+            timeout=15,
+        )
+        out = json.loads(proc.stdout.decode("utf-8", "replace"))
+        return out.get("resolved")
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
 
 
-def build_workspace_graph(root_or_file: str | Path) -> WorkspaceGraph:
-    """Build CFG, DFG, Import Graph, and cross-file Call Graph for a file or folder."""
-    target = Path(root_or_file).resolve()
-    root_dir = target.parent if target.is_file() else target
-    wg = WorkspaceGraph(root=str(root_dir))
-
-    for abs_path in _iter_source_files(target):
-        rel = abs_path.relative_to(root_dir).as_posix()
-        fg = build_file_graph(rel, abs_path.read_bytes())
-        if fg is not None:
-            wg.files[rel] = fg
-
-    known = set(wg.files.keys())
-
-    # 1. Resolve internal import edges
-    for rel, fg in wg.files.items():
-        targets: set[str] = set()
-        for spec, _names in fg.imports:
-            resolved = _resolve_import_target(rel, spec, fg.language, known)
-            if resolved and resolved != rel:
-                targets.add(resolved)
-        wg.import_edges[rel] = targets
-
-    # 2. Resolve intra-file and cross-file call edges
-    for rel, fg in wg.files.items():
+def _rebuild_call_edges(wg: WorkspaceGraph) -> None:
+    """Re-resolve intra-file and cross-file CallSites from `wg.files` and `wg.import_edges`."""
+    wg.call_edges = []
+    for rel, fg in sorted(wg.files.items()):
         imported_files = wg.import_edges.get(rel, set())
         for call in fg.calls:
-            # Intra-file match first
+            call.resolved_file = None
+            call.resolved_func = None
             if call.callee_name in fg.functions:
                 call.resolved_file = rel
                 call.resolved_func = call.callee_name
             else:
-                # Cross-file match in imported workspace files
                 for imp_file in sorted(imported_files):
                     imp_fg = wg.files.get(imp_file)
                     if imp_fg and call.callee_name in imp_fg.functions:
@@ -661,4 +705,144 @@ def build_workspace_graph(root_or_file: str | Path) -> WorkspaceGraph:
                     }
                 )
 
+
+def _resolve_imports_for_subset(wg: WorkspaceGraph, target_rels: Iterable[str]) -> None:
+    """Resolve internal import edges for `target_rels` using Python roots + `resolve_imports.mjs`."""
+    known = set(wg.files.keys())
+    py_paths = {p for p in wg.all_paths if p.endswith(".py")} | {p for p in known if p.endswith(".py")}
+    js_queries: list[list[str]] = []
+
+    for rel in target_rels:
+        fg = wg.files.get(rel)
+        if fg is None:
+            wg.import_edges.pop(rel, None)
+            continue
+        if fg.language == "python":
+            targets = _resolve_python_imports_for_file(rel, fg.imports, py_paths, wg.py_roots)
+            wg.import_edges[rel] = {t for t in targets if t in known and t != rel}
+        else:
+            wg.import_edges[rel] = set()
+            for spec in sorted({s for s, _ in fg.imports}):
+                js_queries.append([rel, spec])
+
+    if js_queries:
+        resolved = _resolve_js_ts_via_node(wg.all_paths, wg.config_texts, js_queries)
+        if resolved is not None and len(resolved) == len(js_queries):
+            for (rel, _spec), target in zip(js_queries, resolved):
+                if target and target in known and target != rel:
+                    wg.import_edges[rel].add(target)
+        else:
+            for rel, spec in js_queries:
+                target = _resolve_js_ts_relative(rel, spec, known)
+                if target and target in known and target != rel:
+                    wg.import_edges[rel].add(target)
+
+
+def update_workspace_file(
+    wg: WorkspaceGraph,
+    rel_file: str,
+    source_text: str,
+) -> bool:
+    """Incrementally re-parse ONLY `rel_file` and update its import + call edges (FR-LSP-04 / T-04)."""
+    if path_exclusion_reason(rel_file):
+        return False
+    raw = source_text.encode("utf-8", "replace")
+    if content_exclusion_reason(raw, rel_file):
+        wg.files.pop(rel_file, None)
+        wg.import_edges.pop(rel_file, None)
+        _rebuild_call_edges(wg)
+        return False
+
+    fg = build_file_graph(rel_file, raw)
+    if fg is None:
+        return False
+
+    sloc = sum(1 for ln in source_text.splitlines() if ln.strip())
+    if content_exclusion_reason(raw, rel_file, is_python=(fg.language == "python"), function_count=len(fg.functions), sloc=sloc):
+        wg.files.pop(rel_file, None)
+        wg.import_edges.pop(rel_file, None)
+        _rebuild_call_edges(wg)
+        return False
+
+    wg.files[rel_file] = fg
+    if rel_file not in wg.all_paths:
+        wg.all_paths = sorted({*wg.all_paths, rel_file})
+    _resolve_imports_for_subset(wg, [rel_file])
+    _rebuild_call_edges(wg)
+    return True
+
+
+def build_workspace_graph(root_or_file: str | Path) -> WorkspaceGraph:
+    """Build CFG, DFG, Import Graph (T-05), and Call Graph (T-13) with T-03 file exclusions."""
+    target = Path(root_or_file).resolve()
+    root_dir = target.parent if target.is_file() else target
+    wg = WorkspaceGraph(root=str(root_dir))
+    excluded: Counter[str] = Counter()
+
+    all_paths: list[str] = []
+    config_texts: dict[str, str] = {}
+
+    if target.is_file():
+        candidates = [target]
+    else:
+        candidates = []
+        for path in sorted(target.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root_dir).as_posix()
+            # Fast prune hidden/node_modules/.git/.venv before reading anything
+            parts = rel.lower().split("/")
+            if any(p in (".git", "node_modules", ".venv", "venv", "__pycache__") for p in parts[:-1]):
+                continue
+            all_paths.append(rel)
+            if CONFIG_FILE_RE.search(rel) and path.stat().st_size <= MAX_BYTES:
+                try:
+                    config_texts[rel] = path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    pass
+            if path.suffix.lower() in EXT_TO_LANGUAGE:
+                candidates.append(path)
+
+    for abs_path in candidates:
+        rel = abs_path.relative_to(root_dir).as_posix()
+        if not all_paths or rel not in all_paths:
+            all_paths.append(rel)
+        # T-03 path exclusion (skip only when scanning a directory; explicit single-file targets still scan)
+        if not target.is_file():
+            reason = path_exclusion_reason(rel)
+            if reason:
+                excluded[reason] += 1
+                continue
+        try:
+            raw = abs_path.read_bytes()
+        except OSError:
+            continue
+        reason = content_exclusion_reason(raw, rel)
+        if reason:
+            excluded[reason] += 1
+            continue
+        fg = build_file_graph(rel, raw)
+        if fg is None:
+            continue
+        sloc = sum(1 for ln in fg.source_text.splitlines() if ln.strip())
+        reason = content_exclusion_reason(
+            raw,
+            rel,
+            is_python=(fg.language == "python"),
+            function_count=len(fg.functions),
+            sloc=sloc,
+        )
+        if reason:
+            excluded[reason] += 1
+            continue
+        wg.files[rel] = fg
+
+    wg.all_paths = sorted(set(all_paths))
+    wg.config_texts = config_texts
+    wg.excluded_counts = dict(sorted(excluded.items()))
+    py_paths = {p for p in wg.all_paths if p.endswith(".py")}
+    wg.py_roots = _discover_python_roots(wg.all_paths, py_paths)
+
+    _resolve_imports_for_subset(wg, sorted(wg.files.keys()))
+    _rebuild_call_edges(wg)
     return wg
